@@ -114,18 +114,25 @@ fn select_windows_asset_url(assets: &[GithubAsset]) -> Option<String> {
         .map(|a| a.browser_download_url.clone())
 }
 
-/// Query GitHub Releases for the latest version of `repo`.
+/// Query GitHub Releases for the latest version of `repo` using the lightweight
+/// `/releases/latest` redirect (avoids GitHub's 60 req/hr unauthenticated API limit
+/// so 10-second polling works reliably on every device).
 #[cfg(target_os = "windows")]
 pub fn check_latest_release(repo: &str) -> Result<Option<ReleaseInfo>, String> {
     use std::os::windows::process::CommandExt as _;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-    let url = format!("https://api.github.com/repos/{repo}/releases/latest");
+    let url = format!("https://github.com/{repo}/releases/latest");
     let script = format!(
         "$ProgressPreference='SilentlyContinue'; \
          [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; \
-         $r=Invoke-WebRequest -UseBasicParsing -Headers @{{'User-Agent'='rwhatsapp-updater'}} -Uri '{url}'; \
-         [Console]::Out.Write($r.Content)"
+         $req=[Net.HttpWebRequest]::Create('{url}'); \
+         $req.Method='HEAD'; \
+         $req.AllowAutoRedirect=$false; \
+         $req.UserAgent='rwhatsapp-updater'; \
+         $req.Timeout=8000; \
+         try {{ $resp=$req.GetResponse(); $loc=$resp.Headers['Location']; $resp.Close(); [Console]::Out.Write($loc) }} \
+         catch [Net.WebException] {{ if ($_.Exception.Response) {{ $loc=$_.Exception.Response.Headers['Location']; $_.Exception.Response.Close(); [Console]::Out.Write($loc) }} else {{ throw }} }}"
     );
     let output = std::process::Command::new("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
@@ -139,18 +146,26 @@ pub fn check_latest_release(repo: &str) -> Result<Option<ReleaseInfo>, String> {
         return Err(brief.to_owned());
     }
 
-    let release: GithubRelease = serde_json::from_slice(&output.stdout)
-        .map_err(|e| format!("invalid release metadata: {e}"))?;
+    let location = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    let tag = location
+        .rsplit("/releases/tag/")
+        .next()
+        .filter(|t| !t.is_empty() && *t != location)
+        .map(|t| t.split(['?', '#']).next().unwrap_or(t).trim().to_owned());
 
-    if !is_newer_version(current_version(), &release.tag_name) {
+    let Some(tag_name) = tag else {
+        return Ok(None);
+    };
+
+    if !is_newer_version(current_version(), &tag_name) {
         return Ok(None);
     }
 
-    let download_url = select_windows_asset_url(&release.assets)
-        .ok_or_else(|| format!("release {} has no Windows .zip asset", release.tag_name))?;
+    let download_url =
+        format!("https://github.com/{repo}/releases/download/{tag_name}/RWhatsapp-Setup.exe");
 
     Ok(Some(ReleaseInfo {
-        version: release.tag_name,
+        version: tag_name,
         download_url,
     }))
 }

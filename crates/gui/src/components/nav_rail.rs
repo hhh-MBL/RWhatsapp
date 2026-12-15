@@ -50,22 +50,11 @@ pub fn render_nav_rail(
     };
     let settings_entity = entity.clone();
     let update_entity = entity.clone();
+    let show_update_button = matches!(
+        update_state,
+        UpdateState::Available { .. } | UpdateState::Downloading { .. }
+    );
     let (update_tooltip, update_color, show_update_dot) = match update_state {
-        UpdateState::Idle => (
-            format!("Check for updates (v{})", crate::app::updater::current_version()),
-            cx.theme().muted_foreground,
-            false,
-        ),
-        UpdateState::Checking => (
-            "Checking for updates...".to_owned(),
-            cx.theme().muted_foreground,
-            false,
-        ),
-        UpdateState::UpToDate => (
-            format!("Up to date (v{}) — click to check again", crate::app::updater::current_version()),
-            cx.theme().muted_foreground,
-            false,
-        ),
         UpdateState::Available { version, .. } => (
             format!("Update available: {version} — click to install & restart"),
             cx.theme().primary,
@@ -76,11 +65,7 @@ pub fn render_nav_rail(
             cx.theme().primary,
             false,
         ),
-        UpdateState::Error(err) => (
-            format!("Update check failed: {err} — click to retry"),
-            cx.theme().danger,
-            false,
-        ),
+        _ => (String::new(), cx.theme().muted_foreground, false),
     };
 
     let base = div()
@@ -173,43 +158,45 @@ pub fn render_nav_rail(
                     crate::components::ProductIcon::Gallery,
                     crate::app::Panel::Media,
                 ))
-                .child(
-                    div()
-                        .relative()
-                        .child(
-                            Button::new("rail-update-app")
-                                .ghost()
-                                .size(target)
-                                .rounded_full()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .tooltip(update_tooltip.clone())
-                                .accessibility_label(update_tooltip)
-                                .cursor_pointer()
-                                .child(
-                                    Icon::new(crate::components::ProductIcon::ArrowUpCircle)
-                                        .size(metrics.toolbar_glyph())
-                                        .text_color(update_color),
-                                )
-                                .on_click(move |_, _window, cx| {
-                                    update_entity.update(cx, |app, cx| {
-                                        app.trigger_update_action(cx);
-                                    });
-                                }),
-                        )
-                        .when(show_update_dot, |el| {
-                            el.child(
-                                div()
-                                    .absolute()
-                                    .top(gpui::px(5.0))
-                                    .right(gpui::px(5.0))
-                                    .size(gpui::px(8.0))
+                .when(show_update_button, |el| {
+                    el.child(
+                        div()
+                            .relative()
+                            .child(
+                                Button::new("rail-update-app")
+                                    .ghost()
+                                    .size(target)
                                     .rounded_full()
-                                    .bg(cx.theme().primary),
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .tooltip(update_tooltip.clone())
+                                    .accessibility_label(update_tooltip)
+                                    .cursor_pointer()
+                                    .child(
+                                        Icon::new(crate::components::ProductIcon::ArrowUpCircle)
+                                            .size(metrics.toolbar_glyph())
+                                            .text_color(update_color),
+                                    )
+                                    .on_click(move |_, _window, cx| {
+                                        update_entity.update(cx, |app, cx| {
+                                            app.trigger_update_action(cx);
+                                        });
+                                    }),
                             )
-                        }),
-                )
+                            .when(show_update_dot, |el| {
+                                el.child(
+                                    div()
+                                        .absolute()
+                                        .top(gpui::px(5.0))
+                                        .right(gpui::px(5.0))
+                                        .size(gpui::px(8.0))
+                                        .rounded_full()
+                                        .bg(cx.theme().primary),
+                                )
+                            }),
+                    )
+                })
                 .child(
                     Button::new("rail-open-settings")
                         .ghost()

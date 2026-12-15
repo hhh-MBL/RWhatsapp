@@ -1726,12 +1726,23 @@ impl WhatsAppApp {
     #[cfg(all(target_os = "windows", not(test)))]
     fn schedule_startup_update_check(&self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
-            smol::Timer::after(std::time::Duration::from_secs(3)).await;
-            let _ = this.update(cx, |app, cx| {
-                if matches!(app.update_state, UpdateState::Idle) {
-                    app.check_for_updates(cx);
+            smol::Timer::after(std::time::Duration::from_secs(2)).await;
+            loop {
+                let keep_going = this
+                    .update(cx, |app, cx| {
+                        if !matches!(
+                            app.update_state,
+                            UpdateState::Checking | UpdateState::Downloading { .. }
+                        ) {
+                            app.check_for_updates(cx);
+                        }
+                    })
+                    .is_ok();
+                if !keep_going {
+                    break;
                 }
-            });
+                smol::Timer::after(std::time::Duration::from_secs(10)).await;
+            }
         })
         .detach();
     }
