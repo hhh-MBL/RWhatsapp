@@ -162,14 +162,19 @@ impl WhatsAppApp {
             }
             UiEvent::AvatarReady { jid, key } => {
                 self.avatar_manager.on_avatar_ready(&jid, &key);
+                if key.is_empty() {
+                    self.sender_avatars.remove(&jid);
+                } else {
+                    self.sender_avatars.insert(jid.clone(), key.clone());
+                }
                 if let Some(chat) = self.find_chat_mut(&jid) {
                     // An empty key is WhatsApp saying this chat has no
                     // picture: the placeholder is the right drawing, and any
                     // cached bytes have to stop being pointed at.
                     chat.ready_avatar(key);
                     self.invalidate_chat_cache();
-                    cx.notify();
                 }
+                cx.notify();
             }
             UiEvent::AvatarFailed { jid, retryable } => {
                 let until = self.avatar_manager.on_avatar_failed(&jid, retryable);

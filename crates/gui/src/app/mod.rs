@@ -1180,6 +1180,8 @@ pub struct WhatsAppApp {
     pub(crate) avatar_manager: crate::session::avatar::AvatarManager,
     /// Cached fingerprint of the visible row range and avatar state to avoid redundant work.
     last_avatar_window_fingerprint: Option<u64>,
+    /// Ready avatar cache keys for any JID (including group senders who have no 1-on-1 chat row).
+    sender_avatars: HashMap<String, String>,
     update_state: UpdateState,
 }
 
@@ -1252,10 +1254,39 @@ pub(super) fn clear_window_message_selection(window: &mut Window, cx: &mut App) 
 
 impl WhatsAppApp {
     pub fn avatar_cache_key_for(&self, jid: &str) -> Option<String> {
-        self.chats
-            .iter()
-            .find(|c| c.jid == jid)
-            .and_then(|c| c.avatar_cache_key.clone())
+        self.sender_avatars.get(jid).cloned().or_else(|| {
+            self.chats
+                .iter()
+                .find(|c| c.jid == jid)
+                .and_then(|c| c.avatar_cache_key.clone())
+        })
+    }
+
+    /// Demand avatar images for arbitrary JIDs (such as group message senders).
+    pub fn demand_avatars_for_jids(&mut self, jids: &[String]) {
+        if jids.is_empty() {
+            return;
+        }
+        let mut demanded = false;
+        for jid in jids {
+            if jid.is_empty() || self.sender_avatars.contains_key(jid) {
+                continue;
+            }
+            let (picture_id, cache_key) = self
+                .find_chat(jid)
+                .map(|c| (c.avatar_picture_id.clone(), c.avatar_cache_key.clone()))
+                .unwrap_or((None, None));
+            self.avatar_manager
+                .demand_chat(&crate::session::avatar::ChatDemand {
+                    jid: jid.clone(),
+                    picture_id,
+                    cache_key,
+                });
+            demanded = true;
+        }
+        if demanded && let Some(session) = &self.client {
+            self.avatar_manager.flush_demands(session);
+        }
     }
 
     pub fn media_cache(&self) -> Option<std::sync::Arc<dyn crate::session::MediaCache>> {
@@ -1450,11 +1481,16 @@ impl WhatsAppApp {
                     FromDaemon::Avatar { jid, key } => entity.update(cx, |app, cx| {
                         app.last_avatar_window_fingerprint = None;
                         app.avatar_manager.on_avatar_ready(&jid, &key);
+                        if key.is_empty() {
+                            app.sender_avatars.remove(&jid);
+                        } else {
+                            app.sender_avatars.insert(jid.clone(), key.clone());
+                        }
                         if let Some(chat) = app.find_chat_mut(&jid) {
                             chat.ready_avatar(key);
                             app.invalidate_chat_cache();
-                            cx.notify();
                         }
+                        cx.notify();
                     }),
                     FromDaemon::AvatarLoaded => entity.update(cx, |_app, cx| cx.notify()),
                     FromDaemon::AvatarFailed { jid, retryable } => entity.update(cx, |app, _cx| {
@@ -1474,6 +1510,16 @@ impl WhatsAppApp {
                         messages,
                         next,
                     } => entity.update(cx, |app, cx| {
+                        if jid.ends_with("@g.us") {
+                            let mut seen = std::collections::HashSet::new();
+                            let senders: Vec<String> = messages
+                                .iter()
+                                .filter(|m| !m.is_from_me && !m.sender.is_empty())
+                                .filter(|m| seen.insert(m.sender.clone()))
+                                .map(|m| m.sender.clone())
+                                .collect();
+                            app.demand_avatars_for_jids(&senders);
+                        }
                         app.apply_message_page(jid, messages, next, cx);
                     }),
                     FromDaemon::Chats {
@@ -1712,6 +1758,7 @@ impl WhatsAppApp {
             #[cfg(windows)] extras: Default::default(),
             avatar_manager: crate::session::avatar::AvatarManager::new(),
             last_avatar_window_fingerprint: None,
+            sender_avatars: HashMap::new(),
             update_state: UpdateState::default(),
         };
         #[cfg(all(target_os = "windows", not(test)))]
