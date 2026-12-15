@@ -51,7 +51,7 @@ use crate::exec::{MaybeSend, sleep, spawn_owned};
 /// many unnamed groups from opening one IQ per group at once. Four is
 /// comfortably inside what the server tolerates while still filling a pass
 /// quickly.
-const CHAT_NAME_CONCURRENCY: usize = 4;
+const CHAT_NAME_CONCURRENCY: usize = 12;
 
 /// Whether a failed request only affects its chat or indicates account-wide
 /// throttling. Only a server-provided IQ backoff is global; ordinary lookup
@@ -104,7 +104,7 @@ pub(crate) struct ResolvedGroupOverview {
 
 /// Fallback cooldown when the server named no delay: transport hiccups and
 /// timeouts retry soon, but never on the very next message.
-const NAME_RETRY_COOLDOWN: std::time::Duration = std::time::Duration::from_secs(60);
+const NAME_RETRY_COOLDOWN: std::time::Duration = std::time::Duration::from_secs(15);
 /// Store failures are retried slowly and only a few times; later sightings or
 /// a reconnect can reopen the circuit without a hot loop on a broken writer.
 const STORE_RETRY_COOLDOWN: std::time::Duration = std::time::Duration::from_secs(5);

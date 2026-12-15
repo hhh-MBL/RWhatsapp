@@ -38,9 +38,9 @@ unicode-segmentation = "1.13.3"
 
 # GPUI Kit and the client select the same gpui-fast backend.
 gpui = { package = "gpui-fast", version = "0.1.13" }
-gpui-base = { git = "https://github.com/longbridge/gpui-kit.git", features = ["gpui-fast"] }
-gpui-component = { git = "https://github.com/longbridge/gpui-kit.git", features = ["gpui-fast"] }
-gpui-kit-assets = { git = "https://github.com/longbridge/gpui-kit.git", features = ["gpui-fast"] }
+gpui-base = { git = "https://github.com/longbridge/gpui-kit.git", rev = "b90316b4", features = ["gpui-fast"] }
+gpui-component = { git = "https://github.com/longbridge/gpui-kit.git", rev = "b90316b4", features = ["gpui-fast"] }
+gpui-kit-assets = { git = "https://github.com/longbridge/gpui-kit.git", rev = "b90316b4", features = ["gpui-fast"] }
 
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
 # Ordered maps for deterministic cache eviction

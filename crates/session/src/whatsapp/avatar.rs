@@ -33,7 +33,7 @@ use super::ui_queue::Sender as UiEventSender;
 /// A per-chat IQ, so the limit is what keeps a first connect on an account of
 /// a thousand chats from opening a thousand of them. Eight is comfortably
 /// inside what the server tolerates while still filling a burst quickly.
-const AVATAR_CONCURRENCY: usize = 8;
+const AVATAR_CONCURRENCY: usize = 16;
 
 /// What one metadata lookup actually told us.
 ///
