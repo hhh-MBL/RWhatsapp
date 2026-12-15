@@ -1,0 +1,131 @@
+cargo test: 3 errors, 3 warnings (1 crates)
+warning: unused import: `Foundation::HWND`
+  --> vendor\gpui-fast-windows\src\fast\composition.rs:35:9
+   |
+35 |         Foundation::HWND,
+   |         ^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `Sizable as _`
+  --> crates\gui\src\components\avatar.rs:11:40
+   |
+11 | use gpui_component::{ActiveTheme as _, Sizable as _};
+   |                                        ^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `Sizable as _`
+  --> crates\gui\src\components\chat_header.rs:11:38
+   |
+11 | use gpui_component::{Icon, IconName, Sizable as _};
+   |                                      ^^^^^^^^^^^^
+
+error[E0061]: this method takes 2 arguments but 1 argument was supplied
+   --> crates\gui\src\app\desktop.rs:285:29
+    |
+285 |             self.root_focus.focus(window)
+    |                             ^^^^^-------- argument #2 of type `&mut gpui::App` is missing
+    |
+note: the `focus` call is resolved to the method in `gpui::FocusHandle`, shadowing the methods of the same name on `gpui::InteractiveElement`
+   --> crates\gui\src\app\desktop.rs:285:29
+    |
+285 |             self.root_focus.focus(window)
+    |                             ^^^^^ refers to `gpui::FocusHandle::focus`
+    = note: additionally, there are 2 other available methods that aren't in scope
+note: method defined here
+   --> vendor\gpui-fast\src\window.rs:610:12
+    |
+610 |     pub fn focus(&self, window: &mut Window, cx: &mut App) {
+    |            ^^^^^
+help: you might have meant to call one of the other methods; you can use the fully-qualified path to call one of them explicitly
+    |
+285 -             self.root_focus.focus(window)
+285 +             <_ as gpui::InteractiveElement>::focus::<_>(self.root_focus, window)
+    |
+285 -             self.root_focus.focus(window)
+285 +             <_ as gpui::VisualContext>::focus::<_>(&mut self.root_focus, window)
+    |
+285 -             self.root_focus.focus(window)
+285 +             <_ as gpui::elements::div::InteractiveElement>::focus::<_>(self.root_focus, window)
+    |
+285 -             self.root_focus.focus(window)
+285 +             <_ as gpui::VisualContext>::focus::<_>(&mut self.root_focus, window)
+    |
+help: provide the argument
+    |
+285 |             self.root_focus.focus(window, /* &mut App */)
+    |                                         ++++++++++++++++
+
+error[E0061]: this method takes 2 arguments but 1 argument was supplied
+   --> crates\gui\src\app\desktop.rs:693:50
+    |
+693 | ...                   a.root_focus.focus(w);
+    |                                    ^^^^^--- argument #2 of type `&mut gpui::App` is missing
+    |
+note: the `focus` call is resolved to the method in `gpui::FocusHandle`, shadowing the methods of the same name on `gpui::InteractiveElement`
+   --> crates\gui\src\app\desktop.rs:693:50
+    |
+693 | ...                   a.root_focus.focus(w);
+    |                                    ^^^^^ refers to `gpui::FocusHandle::focus`
+    = note: additionally, there are 2 other available methods that aren't in scope
+note: method defined here
+   --> vendor\gpui-fast\src\window.rs:610:12
+    |
+610 |     pub fn focus(&self, window: &mut Window, cx: &mut App) {
+    |            ^^^^^
+help: you might have meant to call one of the other methods; you can use the fully-qualified path to call one of them explicitly
+    |
+693 -                                     a.root_focus.focus(w);
+693 +                                     <_ as gpui::InteractiveElement>::focus::<_>(a.root_focus, w);
+    |
+693 -                                     a.root_focus.focus(w);
+693 +                                     <_ as gpui::VisualContext>::focus::<_>(&mut a.root_focus, w);
+    |
+693 -                                     a.root_focus.focus(w);
+693 +                                     <_ as gpui::elements::div::InteractiveElement>::focus::<_>(a.root_focus, w);
+    |
+693 -                                     a.root_focus.focus(w);
+693 +                                     <_ as gpui::VisualContext>::focus::<_>(&mut a.root_focus, w);
+    |
+help: provide the argument
+    |
+693 |                                     a.root_focus.focus(w, /* &mut App */);
+    |                                                         ++++++++++++++++
+
+error[E0061]: this method takes 2 arguments but 1 argument was supplied
+   --> crates\gui\src\app\commands.rs:342:29
+    |
+342 |             self.root_focus.focus(window);
+    |                             ^^^^^-------- argument #2 of type `&mut gpui::App` is missing
+    |
+note: the `focus` call is resolved to the method in `gpui::FocusHandle`, shadowing the methods of the same name on `gpui::InteractiveElement`
+   --> crates\gui\src\app\commands.rs:342:29
+    |
+342 |             self.root_focus.focus(window);
+    |                             ^^^^^ refers to `gpui::FocusHandle::focus`
+    = note: additionally, there are 2 other available methods that aren't in scope
+note: method defined here
+   --> vendor\gpui-fast\src\window.rs:610:12
+    |
+610 |     pub fn focus(&self, window: &mut Window, cx: &mut App) {
+    |            ^^^^^
+help: you might have meant to call one of the other methods; you can use the fully-qualified path to call one of them explicitly
+    |
+342 -             self.root_focus.focus(window);
+342 +             <_ as gpui::InteractiveElement>::focus::<_>(self.root_focus, window);
+    |
+342 -             self.root_focus.focus(window);
+342 +             <_ as gpui::VisualContext>::focus::<_>(&mut self.root_focus, window);
+    |
+342 -             self.root_focus.focus(window);
+342 +             <_ as gpui::elements::div::InteractiveElement>::focus::<_>(self.root_focus, window);
+    |
+342 -             self.root_focus.focus(window);
+342 +             <_ as gpui::VisualContext>::focus::<_>(&mut self.root_focus, window);
+    |
+help: provide the argument
+    |
+342 |             self.root_focus.focus(window, /* &mut App */);
+    |                                         ++++++++++++++++
+[full output: rtk recall 068b7c23eca2fa9d]

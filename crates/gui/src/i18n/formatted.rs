@@ -1,0 +1,47 @@
+// Named placeholders may be reordered by a translator. Rust checks both formats.
+formatted_catalog! {
+    replying_to(name) => ("Replying to {name}", "Respondendo a {name}", "תגובה ל־{name}");
+    send_files(count) => ("Send {count} files?", "Enviar {count} arquivos?", "לשלוח {count} קבצים?");
+    on_call_with(name) => ("On call with {name}", "Em chamada com {name}", "בשיחה עם {name}");
+    retry_in(secs) => ("Retry in {secs}s", "Tentar em {secs}s", "ניסיון נוסף בעוד {secs} שניות");
+    also_calling(name) => ("{name} is also calling", "{name} também está ligando", "גם {name} מתקשר");
+    react_emoji(emoji) => ("React {emoji}", "Reagir com {emoji}", "תגובה {emoji}");
+    vote_for(option) => ("Vote for {option}", "Votar em {option}", "הצבעה עבור {option}");
+    open_target(target) => ("Open {target}", "Abrir {target}", "פתיחת {target}");
+    allowed_to(capabilities) => ("Allowed to: {capabilities}", "Permitido: {capabilities}", "הרשאות {capabilities}");
+    wants_to(capabilities) => ("Wants to: {capabilities}", "Solicita: {capabilities}", "בקשת הרשאות {capabilities}");
+    also(capabilities) => ("Also: {capabilities}", "Também: {capabilities}", "בנוסף {capabilities}");
+    files(count) => ("{count} files", "{count} arquivos", "{count} קבצים");
+    system_default_device(device) => ("{device} (system default)", "{device} (padrão do sistema)", "{device} (ברירת מחדל)");
+    requested_camera(width, height, fps) => ("Requested camera mode: {width} × {height} · {fps} FPS", "Modo de câmera solicitado: {width} × {height} · {fps} FPS", "מצב מבוקש {width} × {height} · {fps} FPS");
+    opened_camera(width, height, fps) => ("Camera opened at {width} × {height} · {fps} FPS", "Câmera aberta em {width} × {height} · {fps} FPS", "מצב מצלמה {width} × {height} · {fps} FPS");
+    last_seen(time) => ("last seen {time}", "visto por último {time}", "נראה לאחרונה {time}");
+    others(line, count) => ("{line} and {count}", "{line} e {count}", "{line} ועוד {count}");
+    own_name(name) => ("{name} (You)", "{name} (Você)", "{name} (אני)");
+    match_count(current, total) => ("{current} of {total}", "{current} de {total}", "{current} מתוך {total}");
+    could_not_remember_account(error) => ("Could not remember the selected account: {error}", "Não foi possível lembrar a conta selecionada: {error}", "שמירת החשבון נכשלה {error}");
+    call_failed(reason) => ("The call could not be connected: {reason}", "Não foi possível conectar a chamada: {reason}", "החיבור לשיחה נכשל {reason}");
+    camera_failed(reason) => ("The camera could not be opened: {reason}", "Não foi possível abrir a câmera: {reason}", "פתיחת המצלמה נכשלה {reason}");
+    plugin_install_failed(e) => ("That plugin could not be installed: {e}", "Não foi possível instalar o plugin: {e}", "התקנת התוסף נכשלה {e}");
+    plugin_installed(id) => ("{id} installed. Starting it…", "{id} instalado. Iniciando…", "התוסף {id} הותקן ומופעל");
+    plugin_not_attached(id) => ("{id} cannot be removed while this window is not attached.", "Não é possível remover {id} enquanto esta janela estiver desconectada.", "אי אפשר להסיר את {id} כשהחלון מנותק");
+    plugin_removed(id) => ("{id} removed. Stopping it…", "{id} removido. Encerrando…", "התוסף {id} הוסר ונעצר");
+    plugin_remove_failed(id, e) => ("{id} could not be removed: {e}", "Não foi possível remover {id}: {e}", "הסרת {id} נכשלה {e}");
+    media_saved(path) => ("Saved to {path}", "Salvo em {path}", "נשמר ב־{path}");
+    media_download_requested(file_name) => ("Download requested for {file_name}. Check your browser downloads.", "Download solicitado para {file_name}. Confira os downloads do navegador.", "הורדת {file_name} נשלחה לדפדפן");
+    save_failed(err) => ("could not save: {err}", "não foi possível salvar: {err}", "השמירה נכשלה {err}");
+    audio_start_failed(error) => ("Could not start that audio: {error}", "Não foi possível iniciar o áudio: {error}", "הפעלת השמע נכשלה {error}");
+    audio_prepare_failed(error) => ("Could not prepare that audio: {error}", "Não foi possível preparar o áudio: {error}", "הכנת השמע נכשלה {error}");
+    unsupported_media(file_name) => ("{file_name} is not a supported photo or video; choose Document to send the original file.", "{file_name} não é uma foto ou vídeo compatível; escolha Documento para enviar o arquivo original.", "פורמט {file_name} אינו נתמך. אפשר לשלוח כמסמך");
+    unverified_media(file_name) => ("{file_name} could not be verified as a supported photo or video; choose Document to send the original file.", "Não foi possível verificar {file_name} como foto ou vídeo compatível; escolha Documento para enviar o arquivo original.", "לא ניתן לאמת את {file_name}. אפשר לשלוח כמסמך");
+    conversation(value) => ("Conversation: {value}", "Conversa: {value}", "שיחה {value}");
+    message_preview(value) => ("Message: {value}", "Mensagem: {value}", "הודעה {value}");
+    message_time(value) => ("Time: {value}", "Horário: {value}", "שעה {value}");
+    file_empty(file_name) => ("{file_name} is empty.", "{file_name} está vazio.", "הקובץ {file_name} ריק");
+    file_too_big(file_name, size, maximum) => ("{file_name} is {size} and the most that can be sent is {maximum}.", "{file_name} tem {size}, mas o limite de envio é {maximum}.", "גודל {file_name} הוא {size}. המגבלה היא {maximum}");
+    selection_full(file_name, maximum) => ("{file_name} did not fit: one trip to the file chooser can carry {maximum} in total. Send it on its own.", "{file_name} excede o limite total de {maximum} por seleção. Envie o arquivo separadamente.", "הקובץ {file_name} חורג מהמגבלה {maximum}. יש לשלוח בנפרד");
+    selected_count(count, maximum) => ("{count} of {maximum} selected", "{count} de {maximum} selecionadas", "נבחרו {count} מתוך {maximum}");
+    forward_limit_reached(maximum) => ("You can forward up to {maximum} messages at once.", "Você pode encaminhar até {maximum} mensagens por vez.", "אפשר להעביר עד {maximum} הודעות בבת אחת");
+    forward_partial_single(error) => ("The message was forwarded, but the rest failed: {error}", "A mensagem foi encaminhada, mas o restante falhou: {error}", "הודעה אחת הועברה. השאר נכשלו {error}");
+    forward_partial_multiple(count, error) => ("{count} messages were forwarded before the failure: {error}", "{count} mensagens foram encaminhadas antes da falha: {error}", "הועברו {count} הודעות לפני הכשל {error}");
+}

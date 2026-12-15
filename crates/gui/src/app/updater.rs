@@ -1,0 +1,294 @@
+//! Lightweight GitHub Releases self-updater for desktop builds.
+//!
+//! Checks `https://api.github.com/repos/<owner>/<repo>/releases/latest`, compares
+//! semantic versions against `CARGO_PKG_VERSION`, and on Windows downloads the
+//! release `.zip`, stages a tiny detached `.cmd` swapper, and relaunches the app.
+//!
+//! The target repository defaults to `alibaba158/oxidezap-whatsapp`, and can be
+//! overridden at build time via `OXIDEZAP_UPDATE_REPO` or at runtime by placing
+//! an `update-repo.txt` file containing `owner/repo` beside `oxidezap.exe`.
+
+use serde::Deserialize;
+
+/// Default GitHub `owner/repo` checked for new releases.
+pub const DEFAULT_UPDATE_REPO: &str = match option_env!("OXIDEZAP_UPDATE_REPO") {
+    Some(repo) => repo,
+    None => "hhh-MBL/oxidezap-whatsapp",
+};
+
+/// Current application version.
+pub const fn current_version() -> &'static str {
+    env!("CARGO_PKG_VERSION")
+}
+
+/// UI-facing state for the nav-rail update button.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum UpdateState {
+    #[default]
+    Idle,
+    Checking,
+    UpToDate,
+    Available {
+        version: String,
+        download_url: String,
+    },
+    Downloading {
+        version: String,
+    },
+    Error(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReleaseInfo {
+    pub version: String,
+    pub download_url: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct GithubRelease {
+    tag_name: String,
+    #[serde(default)]
+    assets: Vec<GithubAsset>,
+}
+
+#[derive(Debug, Deserialize)]
+struct GithubAsset {
+    name: String,
+    browser_download_url: String,
+}
+
+/// Resolve the GitHub `owner/repo` to check, honoring an optional `update-repo.txt`
+/// next to the executable so any installed copy can be retargeted without rebuilding.
+pub fn configured_repo() -> String {
+    #[cfg(not(target_family = "wasm"))]
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+        && let Ok(raw) = std::fs::read_to_string(dir.join("update-repo.txt"))
+    {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() && trimmed.contains('/') {
+            return trimmed.to_owned();
+        }
+    }
+    DEFAULT_UPDATE_REPO.to_owned()
+}
+
+/// Parse a `v1.2.3` or `1.2.3-beta` tag into `(major, minor, patch)`.
+pub fn parse_semver(raw: &str) -> Option<(u64, u64, u64)> {
+    let clean = raw.trim().trim_start_matches(['v', 'V']);
+    let core = clean.split(['-', '+']).next()?;
+    let mut parts = core.split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next().unwrap_or("0").parse().ok()?;
+    let patch = parts.next().unwrap_or("0").parse().ok()?;
+    Some((major, minor, patch))
+}
+
+/// Returns `true` when `candidate` is strictly newer than `current`.
+pub fn is_newer_version(current: &str, candidate: &str) -> bool {
+    match (parse_semver(current), parse_semver(candidate)) {
+        (Some(cur), Some(cand)) => cand > cur,
+        _ => false,
+    }
+}
+
+/// Pick the best Windows `.zip` asset from a GitHub release's asset list.
+fn select_windows_asset_url(assets: &[GithubAsset]) -> Option<String> {
+    let lower_zip = |a: &&GithubAsset| a.name.to_ascii_lowercase().ends_with(".zip");
+    assets
+        .iter()
+        .find(|a| {
+            let n = a.name.to_ascii_lowercase();
+            n.ends_with(".zip") && (n.contains("windows") || n.contains("win"))
+        })
+        .or_else(|| assets.iter().find(lower_zip))
+        .map(|a| a.browser_download_url.clone())
+}
+
+/// Query GitHub Releases for the latest version of `repo`.
+#[cfg(target_os = "windows")]
+pub fn check_latest_release(repo: &str) -> Result<Option<ReleaseInfo>, String> {
+    use std::os::windows::process::CommandExt as _;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    let url = format!("https://api.github.com/repos/{repo}/releases/latest");
+    let script = format!(
+        "$ProgressPreference='SilentlyContinue'; \
+         [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; \
+         $r=Invoke-WebRequest -UseBasicParsing -Headers @{{'User-Agent'='oxidezap-updater'}} -Uri '{url}'; \
+         [Console]::Out.Write($r.Content)"
+    );
+    let output = std::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| format!("failed to launch update check: {e}"))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let brief = stderr.lines().next().unwrap_or("request failed").trim();
+        return Err(brief.to_owned());
+    }
+
+    let release: GithubRelease = serde_json::from_slice(&output.stdout)
+        .map_err(|e| format!("invalid release metadata: {e}"))?;
+
+    if !is_newer_version(current_version(), &release.tag_name) {
+        return Ok(None);
+    }
+
+    let download_url = select_windows_asset_url(&release.assets)
+        .ok_or_else(|| format!("release {} has no Windows .zip asset", release.tag_name))?;
+
+    Ok(Some(ReleaseInfo {
+        version: release.tag_name,
+        download_url,
+    }))
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn check_latest_release(_repo: &str) -> Result<Option<ReleaseInfo>, String> {
+    Err("in-app self-update is currently supported on Windows".to_owned())
+}
+
+/// Download the release zip, extract it, and spawn a detached `.cmd` script that
+/// waits for `oxidezap.exe` to exit, replaces the binaries, and relaunches the app.
+#[cfg(target_os = "windows")]
+pub fn download_and_stage_update(download_url: &str, version: &str) -> Result<(), String> {
+    use std::os::windows::process::CommandExt as _;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    const DETACHED_PROCESS: u32 = 0x0000_0008;
+
+    let exe_path =
+        std::env::current_exe().map_err(|e| format!("cannot locate current executable: {e}"))?;
+    let install_dir = exe_path
+        .parent()
+        .ok_or_else(|| "cannot locate install directory".to_owned())?;
+
+    let stage_root = std::env::temp_dir().join("oxidezap-update");
+    let _ = std::fs::remove_dir_all(&stage_root);
+    std::fs::create_dir_all(&stage_root)
+        .map_err(|e| format!("cannot create staging directory: {e}"))?;
+
+    let zip_path = stage_root.join("update.zip");
+    let extract_dir = stage_root.join("extracted");
+
+    let ps_url = download_url.replace('\'', "''");
+    let ps_zip = zip_path.to_string_lossy().replace('\'', "''");
+    let ps_ext = extract_dir.to_string_lossy().replace('\'', "''");
+    let download_script = format!(
+        "$ErrorActionPreference='Stop'; \
+         $ProgressPreference='SilentlyContinue'; \
+         [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; \
+         Invoke-WebRequest -UseBasicParsing -Headers @{{'User-Agent'='oxidezap-updater'}} -Uri '{ps_url}' -OutFile '{ps_zip}'; \
+         Expand-Archive -Force -Path '{ps_zip}' -DestinationPath '{ps_ext}'"
+    );
+
+    let output = std::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &download_script])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| format!("failed to download {version}: {e}"))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let brief = stderr.lines().next().unwrap_or("download failed").trim();
+        return Err(brief.to_owned());
+    }
+
+    // Locate the folder containing the extracted `oxidezap.exe` (handles either flat
+    // zip layout or a single top-level folder inside the zip).
+    let payload_dir = find_payload_dir(&extract_dir)
+        .ok_or_else(|| "downloaded archive does not contain oxidezap.exe".to_owned())?;
+
+    let pid = std::process::id();
+    let script_path = stage_root.join("apply-update.cmd");
+    let install_str = install_dir.to_string_lossy();
+    let payload_str = payload_dir.to_string_lossy();
+    let exe_str = exe_path.to_string_lossy();
+
+    let cmd_body = format!(
+        "@echo off\r\n\
+         setlocal\r\n\
+         :wait_loop\r\n\
+         tasklist /FI \"PID eq {pid}\" 2>NUL | find /I \"{pid}\" >NUL\r\n\
+         if not errorlevel 1 (\r\n\
+           timeout /t 1 /nobreak >NUL\r\n\
+           goto wait_loop\r\n\
+         )\r\n\
+         taskkill /IM oxidezapd.exe /F >NUL 2>&1\r\n\
+         timeout /t 1 /nobreak >NUL\r\n\
+         xcopy /E /Y /I \"{payload_str}\\*\" \"{install_str}\\\" >NUL\r\n\
+         start \"\" /D \"{install_str}\" \"{exe_str}\"\r\n\
+         rmdir /S /Q \"{stage}\" >NUL 2>&1\r\n",
+        stage = stage_root.to_string_lossy(),
+    );
+
+    std::fs::write(&script_path, cmd_body)
+        .map_err(|e| format!("cannot write update helper: {e}"))?;
+
+    std::process::Command::new("cmd.exe")
+        .args(["/C", &script_path.to_string_lossy()])
+        .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS)
+        .spawn()
+        .map_err(|e| format!("cannot launch update helper: {e}"))?;
+
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn download_and_stage_update(_download_url: &str, _version: &str) -> Result<(), String> {
+    Err("in-app self-update is currently supported on Windows".to_owned())
+}
+
+#[cfg(target_os = "windows")]
+fn find_payload_dir(root: &std::path::Path) -> Option<std::path::PathBuf> {
+    if root.join("oxidezap.exe").is_file() {
+        return Some(root.to_path_buf());
+    }
+    let entries = std::fs::read_dir(root).ok()?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() && path.join("oxidezap.exe").is_file() {
+            return Some(path);
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn semver_parsing_and_comparison() {
+        assert_eq!(parse_semver("v0.2.0"), Some((0, 2, 0)));
+        assert_eq!(parse_semver("1.4.2-beta.1"), Some((1, 4, 2)));
+        assert_eq!(parse_semver("2.0"), Some((2, 0, 0)));
+        assert_eq!(parse_semver("invalid"), None);
+
+        assert!(is_newer_version("0.1.0", "v0.1.1"));
+        assert!(is_newer_version("0.1.0", "v0.2.0"));
+        assert!(is_newer_version("0.9.9", "1.0.0"));
+        assert!(!is_newer_version("0.2.0", "v0.2.0"));
+        assert!(!is_newer_version("0.2.0", "v0.1.9"));
+    }
+
+    #[test]
+    fn prefers_windows_zip_asset() {
+        let assets = vec![
+            GithubAsset {
+                name: "oxidezap-linux-x86_64.tar.gz".into(),
+                browser_download_url: "https://example.com/linux.tar.gz".into(),
+            },
+            GithubAsset {
+                name: "oxidezap-windows-x86_64.zip".into(),
+                browser_download_url: "https://example.com/win.zip".into(),
+            },
+        ];
+        assert_eq!(
+            select_windows_asset_url(&assets).as_deref(),
+            Some("https://example.com/win.zip")
+        );
+    }
+}
