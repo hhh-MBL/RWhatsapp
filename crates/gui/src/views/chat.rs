@@ -413,6 +413,10 @@ pub fn render_connected_view(
                                 )
                             }),
                         media: media.clone(),
+                        pinned_message: open_chat
+                            .as_deref()
+                            .and_then(|jid| app.pinned_message_for(jid))
+                            .cloned(),
                     },
                     &message_list,
                     entity.clone(),
@@ -764,6 +768,7 @@ struct ChatAreaProps<'a> {
     /// The bar that replaces the composer while messages are being selected.
     selection_bar: Option<AnyElement>,
     media: Option<std::sync::Arc<dyn crate::session::MediaCache>>,
+    pinned_message: Option<crate::app::PinnedMessage>,
 }
 
 fn render_chat_area(
@@ -790,6 +795,7 @@ fn render_chat_area(
         plugin_composer,
         selection_bar,
         media,
+        pinned_message,
     } = props;
     let metrics = *layout.metrics();
     let base = if layout.is_mobile() {
@@ -848,11 +854,7 @@ fn render_chat_area(
             ),
             Some(chat) => {
                 let is_group = chat.is_group;
-                let pinned_banner = entity
-                    .read(cx)
-                    .pinned_message_for(&chat.jid)
-                    .cloned()
-                    .map(|pinned| {
+                let pinned_banner = pinned_message.map(|pinned| {
                     let unpin_entity = entity.clone();
                     let unpin_jid = chat.jid.clone();
                     let is_rtl = crate::components::text_direction::is_rtl(&pinned.preview);
