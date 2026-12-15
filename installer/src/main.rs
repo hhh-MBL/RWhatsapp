@@ -95,29 +95,39 @@ fn run_install(silent: bool) -> Result<(), String> {
         ));
     }
 
-    // Create Desktop & Start Menu shortcuts and register in Windows Installed Apps.
+    // Create Desktop & Start Menu shortcuts (via ASCII temp path + UTF-16 Copy-Item so
+    // Hebrew/Unicode OneDrive Desktop paths like "שולחן העבודה" always work) and
+    // register in Windows Installed Apps.
     let ps_app = app_exe.to_string_lossy().replace('\'', "''");
     let ps_uninst = uninstaller_path.to_string_lossy().replace('\'', "''");
     let ps_dir = target_dir.to_string_lossy().replace('\'', "''");
     run_ps(&format!(
         "$ErrorActionPreference='Stop'; \
          $ws = New-Object -ComObject WScript.Shell; \
-         $desktop = [Environment]::GetFolderPath('Desktop'); \
-         $s1 = $ws.CreateShortcut((Join-Path $desktop '{APP_NAME}.lnk')); \
+         $tmpAppLnk = Join-Path $env:TEMP '{APP_NAME}.lnk'; \
+         $s1 = $ws.CreateShortcut($tmpAppLnk); \
          $s1.TargetPath = '{ps_app}'; \
          $s1.WorkingDirectory = '{ps_dir}'; \
          $s1.Save(); \
-         $startDir = Join-Path ([Environment]::GetFolderPath('Programs')) '{APP_NAME}'; \
-         New-Item -ItemType Directory -Force -Path $startDir | Out-Null; \
-         $s2 = $ws.CreateShortcut((Join-Path $startDir '{APP_NAME}.lnk')); \
-         $s2.TargetPath = '{ps_app}'; \
-         $s2.WorkingDirectory = '{ps_dir}'; \
-         $s2.Save(); \
-         $s3 = $ws.CreateShortcut((Join-Path $startDir 'Uninstall {APP_NAME}.lnk')); \
+         $tmpUninstLnk = Join-Path $env:TEMP 'Uninstall {APP_NAME}.lnk'; \
+         $s3 = $ws.CreateShortcut($tmpUninstLnk); \
          $s3.TargetPath = '{ps_uninst}'; \
          $s3.Arguments = '--uninstall'; \
          $s3.WorkingDirectory = '{ps_dir}'; \
          $s3.Save(); \
+         try {{ \
+           $desktop = [Environment]::GetFolderPath('Desktop'); \
+           if ($desktop -and (Test-Path -LiteralPath $desktop)) {{ \
+             Copy-Item -Force -LiteralPath $tmpAppLnk -Destination (Join-Path $desktop '{APP_NAME}.lnk'); \
+           }} \
+         }} catch {{}} \
+         try {{ \
+           $startDir = Join-Path ([Environment]::GetFolderPath('Programs')) '{APP_NAME}'; \
+           New-Item -ItemType Directory -Force -Path $startDir | Out-Null; \
+           Copy-Item -Force -LiteralPath $tmpAppLnk -Destination (Join-Path $startDir '{APP_NAME}.lnk'); \
+           Copy-Item -Force -LiteralPath $tmpUninstLnk -Destination (Join-Path $startDir 'Uninstall {APP_NAME}.lnk'); \
+         }} catch {{}} \
+         Remove-Item -Force -ErrorAction SilentlyContinue $tmpAppLnk, $tmpUninstLnk; \
          $reg = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{APP_NAME}'; \
          New-Item -Path $reg -Force | Out-Null; \
          Set-ItemProperty -Path $reg -Name 'DisplayName' -Value '{APP_NAME}'; \
