@@ -2300,6 +2300,59 @@ impl WhatsAppClient {
         // the nested wrappers it peels, so live and hydrated paths agree.
         let base_msg = oxidezap_chat_store::normalized_message(msg);
 
+        // Check if this is a pin-in-chat message (live pin/unpin from phone or group members).
+        if let Some(pin) = base_msg.pin_in_chat_message.as_option() {
+            if let Some(key) = pin.key.as_option()
+                && let Some(target_id) = &key.id
+            {
+                let chat = key
+                    .remote_jid
+                    .as_deref()
+                    .and_then(|jid| jid.parse::<Jid>().ok())
+                    .unwrap_or_else(|| info.source.chat.clone());
+                if let Some(chat_jid) = names.chat_key(client, &chat).await {
+                    let is_unpin = pin
+                        .r#type
+                        .is_some_and(|t| format!("{t:?}").to_ascii_lowercase().contains("unpin"));
+                    #[cfg(not(target_family = "wasm"))]
+                    if let Some(base) = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from) {
+                        let path = base.join("RWhatsapp").join("pinned-messages.json");
+                        let mut map: std::collections::HashMap<String, serde_json::Value> =
+                            std::fs::read_to_string(&path)
+                                .ok()
+                                .and_then(|raw| serde_json::from_str(&raw).ok())
+                                .unwrap_or_default();
+                        if is_unpin {
+                            map.remove(&chat_jid);
+                        } else {
+                            let sender = if info.push_name.trim().is_empty() {
+                                "Pinned"
+                            } else {
+                                info.push_name.trim()
+                            };
+                            map.insert(
+                                chat_jid,
+                                serde_json::json!({
+                                    "message_id": target_id,
+                                    "sender": sender,
+                                    "preview": "Pinned message",
+                                }),
+                            );
+                        }
+                        if let Some(parent) = path.parent() {
+                            let _ = std::fs::create_dir_all(parent);
+                        }
+                        if let Ok(json) = serde_json::to_string(&map) {
+                            let _ = std::fs::write(path, json);
+                        }
+                    }
+                    #[cfg(target_family = "wasm")]
+                    let _ = (chat_jid, target_id, is_unpin);
+                }
+            }
+            return;
+        }
+
         // Check if this is a reaction message
         if let Some(reaction) = base_msg.reaction_message.as_option() {
             if let Some(key) = reaction.key.as_option()

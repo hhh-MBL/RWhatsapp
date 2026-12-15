@@ -1812,8 +1812,24 @@ impl WhatsAppApp {
         &self.update_state
     }
 
-    pub fn pinned_message_for(&self, chat_jid: &str) -> Option<&PinnedMessage> {
-        self.pinned_messages.get(chat_jid)
+    pub fn pinned_message_for(&self, chat_jid: &str) -> Option<PinnedMessage> {
+        let mut pinned = self.pinned_messages.get(chat_jid).cloned().or_else(|| {
+            load_pinned_messages().remove(chat_jid)
+        })?;
+        // Resolve the real message text & sender if the message is loaded in this chat.
+        if let Some(chat) = self.find_chat(chat_jid)
+            && let Some(msg) = chat.messages.iter().find(|m| m.id == pinned.message_id)
+        {
+            if !msg.content.trim().is_empty() {
+                pinned.preview = msg.content.trim().replace('\n', " ");
+            }
+            if msg.is_from_me {
+                pinned.sender = "You".to_owned();
+            } else if let Some(name) = msg.sender_name.as_deref().filter(|s| !s.is_empty()) {
+                pinned.sender = name.to_owned();
+            }
+        }
+        Some(pinned)
     }
 
     pub fn toggle_pin_message(

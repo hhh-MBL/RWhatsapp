@@ -415,8 +415,7 @@ pub fn render_connected_view(
                         media: media.clone(),
                         pinned_message: open_chat
                             .as_deref()
-                            .and_then(|jid| app.pinned_message_for(jid))
-                            .cloned(),
+                            .and_then(|jid| app.pinned_message_for(jid)),
                     },
                     &message_list,
                     entity.clone(),
