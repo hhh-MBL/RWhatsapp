@@ -43,10 +43,59 @@ use crate::app::{WhatsAppApp, init_app_bindings};
 /// through `wasm-bindgen`, the same function becomes the module's start
 /// function — which is why the platform differences below are `cfg`s inside
 /// it rather than two entry points that would drift.
+#[cfg(windows)]
+struct SingleInstanceGuard(windows_sys::Win32::Foundation::HANDLE);
+
+#[cfg(windows)]
+impl Drop for SingleInstanceGuard {
+    fn drop(&mut self) {
+        unsafe {
+            windows_sys::Win32::Foundation::CloseHandle(self.0);
+        }
+    }
+}
+
+#[cfg(windows)]
+fn acquire_single_instance_lock() -> Option<SingleInstanceGuard> {
+    use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
+    use windows_sys::Win32::System::Threading::CreateMutexW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        FindWindowW, SW_RESTORE, SetForegroundWindow, ShowWindow,
+    };
+
+    let mutex_name: Vec<u16> = "Local\\RWhatsapp_SingleInstance_Mutex\0"
+        .encode_utf16()
+        .collect();
+    unsafe {
+        let handle = CreateMutexW(std::ptr::null(), 0, mutex_name.as_ptr());
+        if handle.is_null() {
+            return None;
+        }
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            windows_sys::Win32::Foundation::CloseHandle(handle);
+            let title: Vec<u16> = "RWhatsapp\0".encode_utf16().collect();
+            let hwnd = FindWindowW(std::ptr::null(), title.as_ptr());
+            if !hwnd.is_null() {
+                ShowWindow(hwnd, SW_RESTORE);
+                SetForegroundWindow(hwnd);
+            }
+            return None;
+        }
+        Some(SingleInstanceGuard(handle))
+    }
+}
+
 fn main() {
     crate::platform::logging();
     // Before anything reads it: the first read is what settles the default.
     crate::platform::clocks();
+    // Enforce a single running RWhatsapp window on Windows: if another instance
+    // is already open, bring it to the foreground and exit immediately.
+    #[cfg(windows)]
+    let _single_instance_guard = match acquire_single_instance_lock() {
+        Some(guard) => guard,
+        None => return,
+    };
     // Before the session exists, so the ask cannot be missed: `shutdown` keeps
     // a permit for one that arrives early.
     crate::platform::watch_for_departure();

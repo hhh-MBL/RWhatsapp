@@ -296,10 +296,19 @@ pub fn render_message_bubble(
                     .as_deref()
                     .filter(|s| !s.is_empty())
                     .unwrap_or(&message.sender);
+                let avatar_entity = entity.clone();
+                let avatar_jid = message.sender.clone();
                 el.child(
                     div()
+                        .id(SharedString::from(format!("sender-avatar-{message_id}")))
                         .flex_shrink_0()
                         .self_start()
+                        .cursor_pointer()
+                        .on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            avatar_entity
+                                .update(cx, |app, cx| app.open_chat_info(avatar_jid.clone(), cx));
+                        })
                         .child(
                             crate::components::Avatar::new(
                                 message.sender.clone(),
@@ -408,14 +417,20 @@ pub fn render_message_bubble(
                             v_flex()
                                 .gap(metrics.space_xs())
                                 .children(sender_name.map(|name| {
+                                    let name_entity = entity.clone();
+                                    let name_jid = message.sender.clone();
                                     div()
+                                        .id(SharedString::from(format!("sender-name-{message_id}")))
                                         .text_size(metrics.text_small())
                                         .font_weight(gpui::FontWeight::SEMIBOLD)
                                         .text_color(sender_hue)
-                                        .when(
-                                            super::text_direction::is_rtl(&name),
-                                            Styled::text_right,
-                                        )
+                                        .cursor_pointer()
+                                        .on_click(move |_, _, cx| {
+                                            cx.stop_propagation();
+                                            name_entity.update(cx, |app, cx| {
+                                                app.open_chat_info(name_jid.clone(), cx)
+                                            });
+                                        })
                                         .child(crate::emoji::styled(name))
                                 }))
                                 .children(message.quoted.as_ref().map(|quoted| {

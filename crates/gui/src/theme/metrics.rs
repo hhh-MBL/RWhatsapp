@@ -285,7 +285,7 @@ tokens! {
     /// The tight corner that marks the authored side of a bubble.
     radius_bubble_tail = scaled(0.0);
     unread_diameter = scaled(20.0);
-    conversation_inset = dense(62.0);
+    conversation_inset = dense(24.0);
     bubble_tail_width = scaled(8.0);
     bubble_tail_height = scaled(13.0);
 
@@ -301,15 +301,15 @@ tokens! {
     /// Names in a header.
     text_strong = scaled(16.0);
     /// Body text.
-    text_body = scaled(15.0);
+    text_body = scaled(14.2);
     /// Secondary text: previews, subtitles.
     text_secondary = scaled(13.5);
     /// Chips and compact controls.
-    text_small = scaled(12.5);
+    text_small = scaled(12.8);
     /// Monospace metadata: timestamps, counters, shortcuts.
     text_meta = scaled(11.0);
     /// The smallest step: a tick's timestamp, a date divider.
-    text_micro = scaled(10.5);
+    text_micro = scaled(11.0);
 
     // ---- chat list ----------------------------------------------------
 
@@ -613,7 +613,7 @@ mod tests {
         assert_eq!(metrics.chat_row_height(), px(72.0));
         assert_eq!(metrics.avatar_row(), px(48.0));
         assert_eq!(metrics.radius_lg(), px(10.0));
-        assert_eq!(metrics.text_body(), px(15.0));
+        assert_eq!(metrics.text_body(), px(14.2));
     }
 
     #[test]
@@ -621,7 +621,7 @@ mod tests {
         let base = Metrics::new(16.0, Density::Comfortable);
         let zoomed = Metrics::new(24.0, Density::Comfortable);
         assert_eq!(zoomed.chat_row_height(), px(72.0 * 1.5));
-        assert_eq!(zoomed.text_body(), px(15.0 * 1.5));
+        assert_eq!(zoomed.text_body(), px(14.2 * 1.5));
         assert!(zoomed.space_lg() > base.space_lg());
     }
 

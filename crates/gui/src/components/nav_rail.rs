@@ -93,6 +93,11 @@ pub fn render_nav_rail(
             .border_r_1()
     };
 
+    let hover_pill = if palette.is_dark() {
+        gpui::hsla(0.0, 0.0, 1.0, 0.10)
+    } else {
+        gpui::hsla(0.0, 0.0, 0.0, 0.06)
+    };
     let shortcut = |id: &'static str,
                     icon: crate::components::ProductIcon,
                     kind: crate::app::Panel| {
@@ -103,6 +108,7 @@ pub fn render_nav_rail(
             .size(target)
             .rounded_full()
             .p_0()
+            .hover(move |s| s.bg(hover_pill))
             .tooltip(kind.title())
             .accessibility_label(kind.title())
             .child(Icon::new(icon).size(metrics.toolbar_glyph()).text_color(
