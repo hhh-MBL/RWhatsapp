@@ -78,6 +78,11 @@ fn run_install(silent: bool) -> Result<(), String> {
     let current_exe =
         std::env::current_exe().map_err(|e| format!("Cannot locate installer path: {e}"))?;
 
+    // When launched by the in-app updater (`--silent`), give the parent RWhatsapp.exe
+    // a moment to exit cleanly before stopping any remaining processes.
+    if silent {
+        std::thread::sleep(std::time::Duration::from_millis(800));
+    }
     // Stop any running instances natively via Win32 ToolHelp + TerminateProcess.
     stop_running_processes();
 
@@ -204,11 +209,30 @@ fn extract_embedded_zip(dest: &Path) -> Result<(), String> {
             entry
                 .read_to_end(&mut buf)
                 .map_err(|e| format!("Failed reading {}: {e}", enclosed.display()))?;
-            std::fs::write(&out_path, &buf)
-                .map_err(|e| format!("Failed writing {}: {e}", out_path.display()))?;
+            write_with_retry(&out_path, &buf)?;
         }
     }
     Ok(())
+}
+
+fn write_with_retry(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let mut last_err = None;
+    for attempt in 0..8 {
+        match std::fs::write(path, bytes) {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                last_err = Some(e);
+                if attempt < 7 {
+                    std::thread::sleep(std::time::Duration::from_millis(350));
+                }
+            }
+        }
+    }
+    Err(format!(
+        "Failed writing {}: {}",
+        path.display(),
+        last_err.unwrap()
+    ))
 }
 
 fn register_uninstaller(

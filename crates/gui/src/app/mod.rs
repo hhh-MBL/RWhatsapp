@@ -1796,6 +1796,11 @@ impl WhatsAppApp {
                             cx.quit();
                         }
                         Err(err) => {
+                            app.notify_user(
+                                format!("Update failed: {err}"),
+                                notices::Tone::Problem,
+                                cx,
+                            );
                             app.update_state = UpdateState::Error(err);
                             cx.notify();
                         }

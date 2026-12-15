@@ -195,27 +195,43 @@ pub fn download_and_stage_update(download_url: &str, version: &str) -> Result<()
         .map_err(|e| format!("cannot create staging directory: {e}"))?;
 
     // Fast path: if the release asset is the standalone `RWhatsapp-Setup.exe` installer,
-    // download it and launch it in `--silent` mode; it stops the running app, updates
-    // `%LOCALAPPDATA%\Programs\RWhatsapp`, and relaunches automatically.
+    // download it with Windows built-in `curl.exe` (`--ssl-no-revoke` avoids Avast/AV
+    // revocation check failures and is much faster than PowerShell Invoke-WebRequest),
+    // then launch it in `--silent` mode to replace files and relaunch RWhatsapp.exe.
     if download_url.to_ascii_lowercase().ends_with(".exe") {
         let setup_path = stage_root.join("RWhatsapp-Setup.exe");
-        let ps_url = download_url.replace('\'', "''");
-        let ps_setup = setup_path.to_string_lossy().replace('\'', "''");
-        let download_script = format!(
-            "$ErrorActionPreference='Stop'; \
-             $ProgressPreference='SilentlyContinue'; \
-             [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; \
-             Invoke-WebRequest -UseBasicParsing -Headers @{{'User-Agent'='rwhatsapp-updater'}} -Uri '{ps_url}' -OutFile '{ps_setup}'"
-        );
-        let output = std::process::Command::new("powershell.exe")
-            .args(["-NoProfile", "-NonInteractive", "-Command", &download_script])
+        let output = std::process::Command::new("curl.exe")
+            .args([
+                "-fSL",
+                "--ssl-no-revoke",
+                "--retry",
+                "2",
+                "-A",
+                "rwhatsapp-updater",
+                "-o",
+                &setup_path.to_string_lossy(),
+                download_url,
+            ])
             .creation_flags(CREATE_NO_WINDOW)
             .output()
             .map_err(|e| format!("failed to download {version}: {e}"))?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
-            let brief = stderr.lines().next().unwrap_or("download failed").trim();
+            let brief = stderr
+                .lines()
+                .rev()
+                .find(|l| !l.trim().is_empty())
+                .unwrap_or("download failed")
+                .trim();
             return Err(brief.to_owned());
+        }
+        let meta = std::fs::metadata(&setup_path)
+            .map_err(|e| format!("downloaded installer missing: {e}"))?;
+        if meta.len() < 1_000_000 {
+            return Err(format!(
+                "downloaded installer is too small ({} bytes)",
+                meta.len()
+            ));
         }
         std::process::Command::new(&setup_path)
             .arg("--silent")
