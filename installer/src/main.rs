@@ -1,18 +1,34 @@
 #![windows_subsystem = "windows"]
 
+use std::io::{Cursor, Read};
 use std::os::windows::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use windows_sys::Win32::UI::WindowsAndMessaging::{
-    IDYES, MB_ICONERROR, MB_ICONINFORMATION, MB_ICONQUESTION, MB_OK, MB_YESNO, MessageBoxW,
+use windows::Win32::Foundation::{CloseHandle, MAX_PATH};
+use windows::Win32::System::Com::{
+    CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+    CoUninitialize, IPersistFile,
 };
+use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+};
+use windows::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
+use windows::Win32::UI::Shell::{
+    FOLDERID_Desktop, FOLDERID_Programs, IShellLinkW, SHGetKnownFolderPath, ShellLink,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    IDYES, MB_ICONERROR, MB_ICONINFORMATION, MB_ICONQUESTION, MB_OK, MB_YESNO, MESSAGEBOX_STYLE,
+    MessageBoxW,
+};
+use windows::core::{HSTRING, Interface, PCWSTR};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const DETACHED_PROCESS: u32 = 0x0000_0008;
 
 const APP_NAME: &str = "RWhatsapp";
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+const UNINSTALL_REG_SUBKEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\RWhatsapp";
 
 /// Embedded release payload (`RWhatsapp.exe`, `RWhatsapp-daemon.exe`, `RWhatsapp-cli.exe`, license).
 const PAYLOAD_ZIP: &[u8] = include_bytes!("../payload.zip");
@@ -62,24 +78,18 @@ fn run_install(silent: bool) -> Result<(), String> {
     let current_exe =
         std::env::current_exe().map_err(|e| format!("Cannot locate installer path: {e}"))?;
 
-    // Stop any running instances cleanly before replacing binaries.
+    // Stop any running instances natively via Win32 ToolHelp + TerminateProcess.
     stop_running_processes();
 
-    std::fs::create_dir_all(&target_dir)
-        .map_err(|e| format!("Failed to create install folder {}: {e}", target_dir.display()))?;
+    std::fs::create_dir_all(&target_dir).map_err(|e| {
+        format!(
+            "Failed to create install folder {}: {e}",
+            target_dir.display()
+        )
+    })?;
 
-    // Write embedded payload zip to temp and extract into install_dir.
-    let stage_zip = std::env::temp_dir().join("rwhatsapp-setup-payload.zip");
-    std::fs::write(&stage_zip, PAYLOAD_ZIP)
-        .map_err(|e| format!("Failed to write temporary archive: {e}"))?;
-
-    let ps_zip = stage_zip.to_string_lossy().replace('\'', "''");
-    let ps_dest = target_dir.to_string_lossy().replace('\'', "''");
-    run_ps(&format!(
-        "$ErrorActionPreference='Stop'; \
-         Expand-Archive -Force -Path '{ps_zip}' -DestinationPath '{ps_dest}'"
-    ))?;
-    let _ = std::fs::remove_file(&stage_zip);
+    // Extract embedded zip archive directly from memory (zero temp zip, zero PowerShell).
+    extract_embedded_zip(&target_dir)?;
 
     // Copy self as the uninstaller inside the install directory.
     let uninstaller_path = target_dir.join("Uninstall-RWhatsapp.exe");
@@ -95,50 +105,11 @@ fn run_install(silent: bool) -> Result<(), String> {
         ));
     }
 
-    // Create Desktop & Start Menu shortcuts (via ASCII temp path + UTF-16 Copy-Item so
-    // Hebrew/Unicode OneDrive Desktop paths like "שולחן העבודה" always work) and
-    // register in Windows Installed Apps.
-    let ps_app = app_exe.to_string_lossy().replace('\'', "''");
-    let ps_uninst = uninstaller_path.to_string_lossy().replace('\'', "''");
-    let ps_dir = target_dir.to_string_lossy().replace('\'', "''");
-    run_ps(&format!(
-        "$ErrorActionPreference='Stop'; \
-         $ws = New-Object -ComObject WScript.Shell; \
-         $tmpAppLnk = Join-Path $env:TEMP '{APP_NAME}.lnk'; \
-         $s1 = $ws.CreateShortcut($tmpAppLnk); \
-         $s1.TargetPath = '{ps_app}'; \
-         $s1.WorkingDirectory = '{ps_dir}'; \
-         $s1.Save(); \
-         $tmpUninstLnk = Join-Path $env:TEMP 'Uninstall {APP_NAME}.lnk'; \
-         $s3 = $ws.CreateShortcut($tmpUninstLnk); \
-         $s3.TargetPath = '{ps_uninst}'; \
-         $s3.Arguments = '--uninstall'; \
-         $s3.WorkingDirectory = '{ps_dir}'; \
-         $s3.Save(); \
-         try {{ \
-           $desktop = [Environment]::GetFolderPath('Desktop'); \
-           if ($desktop -and (Test-Path -LiteralPath $desktop)) {{ \
-             Copy-Item -Force -LiteralPath $tmpAppLnk -Destination (Join-Path $desktop '{APP_NAME}.lnk'); \
-           }} \
-         }} catch {{}} \
-         try {{ \
-           $startDir = Join-Path ([Environment]::GetFolderPath('Programs')) '{APP_NAME}'; \
-           New-Item -ItemType Directory -Force -Path $startDir | Out-Null; \
-           Copy-Item -Force -LiteralPath $tmpAppLnk -Destination (Join-Path $startDir '{APP_NAME}.lnk'); \
-           Copy-Item -Force -LiteralPath $tmpUninstLnk -Destination (Join-Path $startDir 'Uninstall {APP_NAME}.lnk'); \
-         }} catch {{}} \
-         Remove-Item -Force -ErrorAction SilentlyContinue $tmpAppLnk, $tmpUninstLnk; \
-         $reg = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{APP_NAME}'; \
-         New-Item -Path $reg -Force | Out-Null; \
-         Set-ItemProperty -Path $reg -Name 'DisplayName' -Value '{APP_NAME}'; \
-         Set-ItemProperty -Path $reg -Name 'DisplayVersion' -Value '{APP_VERSION}'; \
-         Set-ItemProperty -Path $reg -Name 'Publisher' -Value 'RWhatsapp'; \
-         Set-ItemProperty -Path $reg -Name 'InstallLocation' -Value '{ps_dir}'; \
-         Set-ItemProperty -Path $reg -Name 'DisplayIcon' -Value '{ps_app}'; \
-         Set-ItemProperty -Path $reg -Name 'UninstallString' -Value '\"{ps_uninst}\" --uninstall'; \
-         Set-ItemProperty -Path $reg -Name 'NoModify' -Value 1 -Type DWord; \
-         Set-ItemProperty -Path $reg -Name 'NoRepair' -Value 1 -Type DWord"
-    ))?;
+    // Create Desktop & Start Menu shortcuts natively via Win32 COM IShellLinkW (full UTF-16).
+    let _ = create_shortcuts(&app_exe, &uninstaller_path, &target_dir);
+
+    // Register in Windows Installed Apps natively via Win32 Registry API.
+    let _ = register_uninstaller(&app_exe, &uninstaller_path, &target_dir);
 
     // Launch RWhatsapp immediately.
     Command::new(&app_exe)
@@ -177,14 +148,16 @@ fn run_uninstall(silent: bool) -> Result<(), String> {
 
     stop_running_processes();
 
-    // Remove Desktop shortcut, Start Menu folder, and Uninstall registry entry.
-    let _ = run_ps(&format!(
-        "$desktop = [Environment]::GetFolderPath('Desktop'); \
-         Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $desktop '{APP_NAME}.lnk'); \
-         $startDir = Join-Path ([Environment]::GetFolderPath('Programs')) '{APP_NAME}'; \
-         Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $startDir; \
-         Remove-Item -Recurse -Force -ErrorAction SilentlyContinue 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{APP_NAME}'"
-    ));
+    // Remove Desktop shortcut and Start Menu folder natively.
+    if let Some(desktop) = known_folder(&FOLDERID_Desktop) {
+        let _ = std::fs::remove_file(desktop.join(format!("{APP_NAME}.lnk")));
+    }
+    if let Some(programs) = known_folder(&FOLDERID_Programs) {
+        let _ = std::fs::remove_dir_all(programs.join(APP_NAME));
+    }
+
+    // Remove Uninstall registry key natively.
+    let _ = windows_registry::CURRENT_USER.remove_tree(UNINSTALL_REG_SUBKEY);
 
     // Remove local app data/cache folder.
     if let Some(data) = data_dir() {
@@ -207,19 +180,170 @@ fn run_uninstall(silent: bool) -> Result<(), String> {
     Ok(())
 }
 
+fn extract_embedded_zip(dest: &Path) -> Result<(), String> {
+    let reader = Cursor::new(PAYLOAD_ZIP);
+    let mut archive =
+        zip::ZipArchive::new(reader).map_err(|e| format!("Invalid embedded archive: {e}"))?;
+    for i in 0..archive.len() {
+        let mut entry = archive
+            .by_index(i)
+            .map_err(|e| format!("Failed reading archive entry {i}: {e}"))?;
+        let Some(enclosed) = entry.enclosed_name() else {
+            continue;
+        };
+        let out_path = dest.join(&enclosed);
+        if entry.is_dir() {
+            std::fs::create_dir_all(&out_path)
+                .map_err(|e| format!("Failed creating {}: {e}", out_path.display()))?;
+        } else {
+            if let Some(parent) = out_path.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| format!("Failed creating {}: {e}", parent.display()))?;
+            }
+            let mut buf = Vec::with_capacity(entry.size() as usize);
+            entry
+                .read_to_end(&mut buf)
+                .map_err(|e| format!("Failed reading {}: {e}", enclosed.display()))?;
+            std::fs::write(&out_path, &buf)
+                .map_err(|e| format!("Failed writing {}: {e}", out_path.display()))?;
+        }
+    }
+    Ok(())
+}
+
+fn register_uninstaller(
+    app_exe: &Path,
+    uninstaller_path: &Path,
+    install_dir: &Path,
+) -> Result<(), String> {
+    let key = windows_registry::CURRENT_USER
+        .create(UNINSTALL_REG_SUBKEY)
+        .map_err(|e| format!("Registry error: {e}"))?;
+    let _ = key.set_string("DisplayName", APP_NAME);
+    let _ = key.set_string("DisplayVersion", APP_VERSION);
+    let _ = key.set_string("Publisher", APP_NAME);
+    let _ = key.set_string("InstallLocation", &install_dir.to_string_lossy());
+    let _ = key.set_string("DisplayIcon", &app_exe.to_string_lossy());
+    let _ = key.set_string(
+        "UninstallString",
+        &format!("\"{}\" --uninstall", uninstaller_path.to_string_lossy()),
+    );
+    let _ = key.set_u32("NoModify", 1);
+    let _ = key.set_u32("NoRepair", 1);
+    Ok(())
+}
+
+fn create_shortcuts(
+    app_exe: &Path,
+    uninstaller_path: &Path,
+    working_dir: &Path,
+) -> Result<(), String> {
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+    }
+    if let Some(desktop) = known_folder(&FOLDERID_Desktop) {
+        let _ = create_lnk(&desktop.join(format!("{APP_NAME}.lnk")), app_exe, "", working_dir);
+    }
+    if let Some(programs) = known_folder(&FOLDERID_Programs) {
+        let start_dir = programs.join(APP_NAME);
+        if std::fs::create_dir_all(&start_dir).is_ok() {
+            let _ = create_lnk(
+                &start_dir.join(format!("{APP_NAME}.lnk")),
+                app_exe,
+                "",
+                working_dir,
+            );
+            let _ = create_lnk(
+                &start_dir.join(format!("Uninstall {APP_NAME}.lnk")),
+                uninstaller_path,
+                "--uninstall",
+                working_dir,
+            );
+        }
+    }
+    unsafe {
+        CoUninitialize();
+    }
+    Ok(())
+}
+
+fn create_lnk(lnk_path: &Path, target: &Path, args: &str, work_dir: &Path) -> Result<(), String> {
+    unsafe {
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)
+            .map_err(|e| format!("CoCreateInstance failed: {e}"))?;
+        link.SetPath(&HSTRING::from(target.as_os_str()))
+            .map_err(|e| format!("SetPath failed: {e}"))?;
+        if !args.is_empty() {
+            link.SetArguments(&HSTRING::from(args))
+                .map_err(|e| format!("SetArguments failed: {e}"))?;
+        }
+        link.SetWorkingDirectory(&HSTRING::from(work_dir.as_os_str()))
+            .map_err(|e| format!("SetWorkingDirectory failed: {e}"))?;
+        let persist: IPersistFile = link
+            .cast()
+            .map_err(|e| format!("IPersistFile cast failed: {e}"))?;
+        let path_h = HSTRING::from(lnk_path.as_os_str());
+        persist
+            .Save(PCWSTR(path_h.as_ptr()), true)
+            .map_err(|e| format!("Save shortcut failed: {e}"))?;
+    }
+    Ok(())
+}
+
+fn known_folder(id: &windows::core::GUID) -> Option<PathBuf> {
+    unsafe {
+        let raw = SHGetKnownFolderPath(id, windows::Win32::UI::Shell::KF_FLAG_DEFAULT, None).ok()?;
+        let s = raw.to_string().ok();
+        windows::Win32::System::Com::CoTaskMemFree(Some(raw.0 as *const _));
+        s.map(PathBuf::from)
+    }
+}
+
 fn stop_running_processes() {
-    for proc_name in [
-        "RWhatsapp.exe",
-        "RWhatsapp-daemon.exe",
+    let my_pid = std::process::id();
+    let targets = [
+        "rwhatsapp.exe",
+        "rwhatsapp-daemon.exe",
         "oxidezap.exe",
         "oxidezapd.exe",
-    ] {
-        let _ = Command::new("taskkill")
-            .args(["/IM", proc_name, "/F"])
-            .creation_flags(CREATE_NO_WINDOW)
-            .output();
+    ];
+    let mut terminated_any = false;
+    unsafe {
+        let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return;
+        };
+        let mut entry = PROCESSENTRY32W {
+            dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        if Process32FirstW(snapshot, &mut entry).is_ok() {
+            loop {
+                if entry.th32ProcessID != my_pid {
+                    let len = entry
+                        .szExeFile
+                        .iter()
+                        .position(|&c| c == 0)
+                        .unwrap_or(MAX_PATH as usize);
+                    let name = String::from_utf16_lossy(&entry.szExeFile[..len]).to_lowercase();
+                    if targets.iter().any(|t| *t == name)
+                        && let Ok(handle) =
+                            OpenProcess(PROCESS_TERMINATE, false, entry.th32ProcessID)
+                    {
+                        let _ = TerminateProcess(handle, 0);
+                        let _ = CloseHandle(handle);
+                        terminated_any = true;
+                    }
+                }
+                if Process32NextW(snapshot, &mut entry).is_err() {
+                    break;
+                }
+            }
+        }
+        let _ = CloseHandle(snapshot);
     }
-    std::thread::sleep(std::time::Duration::from_millis(600));
+    if terminated_any {
+        std::thread::sleep(std::time::Duration::from_millis(600));
+    }
 }
 
 fn schedule_self_delete(dir: &Path) {
@@ -231,23 +355,8 @@ fn schedule_self_delete(dir: &Path) {
         .spawn();
 }
 
-fn run_ps(script: &str) -> Result<(), String> {
-    let output = Command::new("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-Command", script])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(|e| format!("Failed to run PowerShell helper: {e}"))?;
-
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        let brief = stderr.lines().next().unwrap_or("PowerShell error").trim();
-        return Err(brief.to_owned());
-    }
-    Ok(())
-}
-
-fn msg_box(title: &str, text: &str, flags: u32) -> i32 {
-    let title_w: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
-    let text_w: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
-    unsafe { MessageBoxW(std::ptr::null_mut(), text_w.as_ptr(), title_w.as_ptr(), flags) }
+fn msg_box(title: &str, text: &str, flags: MESSAGEBOX_STYLE) -> windows::Win32::UI::WindowsAndMessaging::MESSAGEBOX_RESULT {
+    let title_h = HSTRING::from(title);
+    let text_h = HSTRING::from(text);
+    unsafe { MessageBoxW(None, PCWSTR(text_h.as_ptr()), PCWSTR(title_h.as_ptr()), flags) }
 }
