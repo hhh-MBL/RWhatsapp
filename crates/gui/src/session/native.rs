@@ -489,15 +489,16 @@ fn reap(child: DaemonChild) {
 /// environment calls `oxidezapd`, and there is no session more sensitive
 /// than the one that holds the account.
 fn daemon_program() -> Option<std::path::PathBuf> {
-    const NAME: &str = if cfg!(windows) {
-        "oxidezapd.exe"
+    const NAMES: &[&str] = if cfg!(windows) {
+        &["RWhatsapp-daemon.exe", "oxidezapd.exe"]
     } else {
-        "oxidezapd"
+        &["RWhatsapp-daemon", "oxidezapd"]
     };
-    std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(|dir| dir.join(NAME)))
-        .filter(|path| path.exists())
+    let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    NAMES
+        .iter()
+        .map(|name| dir.join(name))
+        .find(|path| path.exists())
 }
 
 /// How the daemon is launched: detached, on every platform.

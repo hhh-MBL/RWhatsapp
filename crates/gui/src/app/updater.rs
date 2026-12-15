@@ -11,9 +11,9 @@
 use serde::Deserialize;
 
 /// Default GitHub `owner/repo` checked for new releases.
-pub const DEFAULT_UPDATE_REPO: &str = match option_env!("OXIDEZAP_UPDATE_REPO") {
+pub const DEFAULT_UPDATE_REPO: &str = match option_env!("RWHATSAPP_UPDATE_REPO") {
     Some(repo) => repo,
-    None => "hhh-MBL/oxidezap-whatsapp",
+    None => "hhh-MBL/RWhatsapp",
 };
 
 /// Current application version.
@@ -115,7 +115,7 @@ pub fn check_latest_release(repo: &str) -> Result<Option<ReleaseInfo>, String> {
     let script = format!(
         "$ProgressPreference='SilentlyContinue'; \
          [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; \
-         $r=Invoke-WebRequest -UseBasicParsing -Headers @{{'User-Agent'='oxidezap-updater'}} -Uri '{url}'; \
+         $r=Invoke-WebRequest -UseBasicParsing -Headers @{{'User-Agent'='rwhatsapp-updater'}} -Uri '{url}'; \
          [Console]::Out.Write($r.Content)"
     );
     let output = std::process::Command::new("powershell.exe")
@@ -165,7 +165,7 @@ pub fn download_and_stage_update(download_url: &str, version: &str) -> Result<()
         .parent()
         .ok_or_else(|| "cannot locate install directory".to_owned())?;
 
-    let stage_root = std::env::temp_dir().join("oxidezap-update");
+    let stage_root = std::env::temp_dir().join("rwhatsapp-update");
     let _ = std::fs::remove_dir_all(&stage_root);
     std::fs::create_dir_all(&stage_root)
         .map_err(|e| format!("cannot create staging directory: {e}"))?;
@@ -180,7 +180,7 @@ pub fn download_and_stage_update(download_url: &str, version: &str) -> Result<()
         "$ErrorActionPreference='Stop'; \
          $ProgressPreference='SilentlyContinue'; \
          [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; \
-         Invoke-WebRequest -UseBasicParsing -Headers @{{'User-Agent'='oxidezap-updater'}} -Uri '{ps_url}' -OutFile '{ps_zip}'; \
+         Invoke-WebRequest -UseBasicParsing -Headers @{{'User-Agent'='rwhatsapp-updater'}} -Uri '{ps_url}' -OutFile '{ps_zip}'; \
          Expand-Archive -Force -Path '{ps_zip}' -DestinationPath '{ps_ext}'"
     );
 
@@ -196,10 +196,9 @@ pub fn download_and_stage_update(download_url: &str, version: &str) -> Result<()
         return Err(brief.to_owned());
     }
 
-    // Locate the folder containing the extracted `oxidezap.exe` (handles either flat
-    // zip layout or a single top-level folder inside the zip).
+    // Locate the folder containing the extracted `RWhatsapp.exe` (or legacy `oxidezap.exe`).
     let payload_dir = find_payload_dir(&extract_dir)
-        .ok_or_else(|| "downloaded archive does not contain oxidezap.exe".to_owned())?;
+        .ok_or_else(|| "downloaded archive does not contain RWhatsapp.exe".to_owned())?;
 
     let pid = std::process::id();
     let script_path = stage_root.join("apply-update.cmd");
@@ -216,6 +215,7 @@ pub fn download_and_stage_update(download_url: &str, version: &str) -> Result<()
            timeout /t 1 /nobreak >NUL\r\n\
            goto wait_loop\r\n\
          )\r\n\
+         taskkill /IM RWhatsapp-daemon.exe /F >NUL 2>&1\r\n\
          taskkill /IM oxidezapd.exe /F >NUL 2>&1\r\n\
          timeout /t 1 /nobreak >NUL\r\n\
          xcopy /E /Y /I \"{payload_str}\\*\" \"{install_str}\\\" >NUL\r\n\
@@ -243,13 +243,16 @@ pub fn download_and_stage_update(_download_url: &str, _version: &str) -> Result<
 
 #[cfg(target_os = "windows")]
 fn find_payload_dir(root: &std::path::Path) -> Option<std::path::PathBuf> {
-    if root.join("oxidezap.exe").is_file() {
+    let has_app = |dir: &std::path::Path| {
+        dir.join("RWhatsapp.exe").is_file() || dir.join("oxidezap.exe").is_file()
+    };
+    if has_app(root) {
         return Some(root.to_path_buf());
     }
     let entries = std::fs::read_dir(root).ok()?;
     for entry in entries.flatten() {
         let path = entry.path();
-        if path.is_dir() && path.join("oxidezap.exe").is_file() {
+        if path.is_dir() && has_app(&path) {
             return Some(path);
         }
     }
