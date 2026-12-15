@@ -20,3 +20,7 @@ crates/daemon/webdriver.json
 
 # Packages written by packaging/linux/package.sh.
 /dist/
+
+# Single-file installer build artifacts
+installer/payload.zip
+installer/target/

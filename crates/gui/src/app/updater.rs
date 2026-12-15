@@ -92,16 +92,25 @@ pub fn is_newer_version(current: &str, candidate: &str) -> bool {
     }
 }
 
-/// Pick the best Windows `.zip` asset from a GitHub release's asset list.
+/// Pick the best Windows installer (`.exe`) or archive (`.zip`) asset from a GitHub release.
 fn select_windows_asset_url(assets: &[GithubAsset]) -> Option<String> {
-    let lower_zip = |a: &&GithubAsset| a.name.to_ascii_lowercase().ends_with(".zip");
     assets
         .iter()
         .find(|a| {
             let n = a.name.to_ascii_lowercase();
-            n.ends_with(".zip") && (n.contains("windows") || n.contains("win"))
+            n.ends_with(".exe") && (n.contains("setup") || n.contains("rwhatsapp"))
         })
-        .or_else(|| assets.iter().find(lower_zip))
+        .or_else(|| {
+            assets.iter().find(|a| {
+                let n = a.name.to_ascii_lowercase();
+                n.ends_with(".zip") && (n.contains("windows") || n.contains("win"))
+            })
+        })
+        .or_else(|| {
+            assets
+                .iter()
+                .find(|a| a.name.to_ascii_lowercase().ends_with(".zip"))
+        })
         .map(|a| a.browser_download_url.clone())
 }
 
@@ -169,6 +178,37 @@ pub fn download_and_stage_update(download_url: &str, version: &str) -> Result<()
     let _ = std::fs::remove_dir_all(&stage_root);
     std::fs::create_dir_all(&stage_root)
         .map_err(|e| format!("cannot create staging directory: {e}"))?;
+
+    // Fast path: if the release asset is the standalone `RWhatsapp-Setup.exe` installer,
+    // download it and launch it in `--silent` mode; it stops the running app, updates
+    // `%LOCALAPPDATA%\Programs\RWhatsapp`, and relaunches automatically.
+    if download_url.to_ascii_lowercase().ends_with(".exe") {
+        let setup_path = stage_root.join("RWhatsapp-Setup.exe");
+        let ps_url = download_url.replace('\'', "''");
+        let ps_setup = setup_path.to_string_lossy().replace('\'', "''");
+        let download_script = format!(
+            "$ErrorActionPreference='Stop'; \
+             $ProgressPreference='SilentlyContinue'; \
+             [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; \
+             Invoke-WebRequest -UseBasicParsing -Headers @{{'User-Agent'='rwhatsapp-updater'}} -Uri '{ps_url}' -OutFile '{ps_setup}'"
+        );
+        let output = std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &download_script])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .map_err(|e| format!("failed to download {version}: {e}"))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let brief = stderr.lines().next().unwrap_or("download failed").trim();
+            return Err(brief.to_owned());
+        }
+        std::process::Command::new(&setup_path)
+            .arg("--silent")
+            .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS)
+            .spawn()
+            .map_err(|e| format!("cannot launch installer: {e}"))?;
+        return Ok(());
+    }
 
     let zip_path = stage_root.join("update.zip");
     let extract_dir = stage_root.join("extracted");

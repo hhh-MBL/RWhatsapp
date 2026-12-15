@@ -1,0 +1,13 @@
+[workspace]
+
+[package]
+name = "rwhatsapp-setup"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "RWhatsapp-Setup"
+path = "src/main.rs"
+
+[dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_UI_WindowsAndMessaging"] }

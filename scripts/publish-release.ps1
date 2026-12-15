@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Package RWhatsapp Windows binaries and publish a new GitHub Release for all devices.
+    Build single-exe RWhatsapp-Setup.exe installer and publish a GitHub Release for all devices.
 .EXAMPLE
     .\publish-release.ps1 -Version 0.2.0
 #>
@@ -9,6 +9,7 @@ param(
     [string]$Version,
 
     [string]$Repo = "hhh-MBL/RWhatsapp",
+    [string]$RepoDir = "C:\Users\almon\Documents\Codex\2026-12-09\che\work\oxidezap-client",
     [string]$BundleDir = "D:\AlmondPrivateVault\RWhatsapp",
     [string]$Notes = "Updated RWhatsapp Desktop release."
 )
@@ -17,10 +18,12 @@ $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $tag = if ($Version.StartsWith("v")) { $Version } else { "v$Version" }
-$zipName = "RWhatsapp-windows-x86_64.zip"
-$zipPath = Join-Path $env:TEMP $zipName
+$verClean = $tag.TrimStart("v")
 
-if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
+# 1. Package payload.zip for the embedded installer
+$installerDir = Join-Path $RepoDir "installer"
+$payloadZip = Join-Path $installerDir "payload.zip"
+if (Test-Path $payloadZip) { Remove-Item -Force $payloadZip }
 
 $files = @(
     (Join-Path $BundleDir "RWhatsapp.exe"),
@@ -34,10 +37,25 @@ foreach ($f in $files) {
     if (-not (Test-Path $f)) { throw "Missing required file: $f" }
 }
 
-Write-Host "Packaging $zipName..."
-Compress-Archive -Path $files -DestinationPath $zipPath -Force
+Write-Host "Packaging embedded payload.zip..."
+Compress-Archive -Path $files -DestinationPath $payloadZip -Force
 
-# Retrieve GitHub token from Git Credential Manager for hhh-MBL
+# 2. Sync version in installer/Cargo.toml and build RWhatsapp-Setup.exe
+$instToml = Join-Path $installerDir "Cargo.toml"
+$tomlText = Get-Content -Raw $instToml
+$tomlText = $tomlText -replace '(?m)^version = "[^"]+"', "version = `"$verClean`""
+Set-Content -Path $instToml -Value $tomlText -NoNewline
+
+Write-Host "Building RWhatsapp-Setup.exe..."
+cargo build --release --manifest-path $instToml
+if ($LASTEXITCODE -ne 0) { throw "Failed to build RWhatsapp-Setup.exe" }
+
+$setupBuilt = Join-Path $installerDir "target\release\RWhatsapp-Setup.exe"
+$setupOut = Join-Path $BundleDir "RWhatsapp-Setup.exe"
+Copy-Item -Force $setupBuilt $setupOut
+Write-Host "Copied single-file installer to $setupOut"
+
+# 3. Publish GitHub Release with RWhatsapp-Setup.exe
 $owner = $Repo.Split("/")[0]
 $credInput = "protocol=https`nhost=github.com`nusername=$owner`n"
 $credOut = $credInput | git credential fill
@@ -53,7 +71,6 @@ $headers = @{
     "User-Agent"    = "rwhatsapp-publisher"
 }
 
-# If a release with this tag already exists, delete it so we can replace it cleanly
 try {
     $existing = Invoke-RestMethod -Method Get -Uri "https://api.github.com/repos/$Repo/releases/tags/$tag" -Headers $headers
     if ($existing.id) {
@@ -72,16 +89,16 @@ $body = @{
 } | ConvertTo-Json
 
 $release = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$Repo/releases" -Headers $headers -Body $body -ContentType "application/json"
-$uploadUrl = ($release.upload_url -replace '\{\?name,label\}$', '') + "?name=$zipName"
+$uploadUrl = ($release.upload_url -replace '\{\?name,label\}$', '') + "?name=RWhatsapp-Setup.exe"
 
-Write-Host "Uploading $zipName..."
+Write-Host "Uploading RWhatsapp-Setup.exe..."
 $uploadHeaders = @{
     "Authorization" = "Bearer $token"
     "Accept"        = "application/vnd.github+json"
     "User-Agent"    = "rwhatsapp-publisher"
-    "Content-Type"  = "application/zip"
+    "Content-Type"  = "application/octet-stream"
 }
-$asset = Invoke-RestMethod -Method Post -Uri $uploadUrl -Headers $uploadHeaders -InFile $zipPath
+$asset = Invoke-RestMethod -Method Post -Uri $uploadUrl -Headers $uploadHeaders -InFile $setupOut
 
 Write-Host "Published! Release URL: $($release.html_url)"
-Write-Host "Asset URL: $($asset.browser_download_url)"
+Write-Host "Installer URL: $($asset.browser_download_url)"
