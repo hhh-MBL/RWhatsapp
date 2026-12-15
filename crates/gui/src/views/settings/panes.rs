@@ -491,7 +491,7 @@ fn privacy(entity: Entity<WhatsAppApp>, metrics: Metrics, cx: &App) -> AnyElemen
                         // surfaces drawn in one frame would share it, for the
                         // one action in the app that erases the account.
                         Button::new("settings-pair-again")
-                            .label(crate::tr!(ClearDataAndPairAgain))
+                            .label("Log out")
                             .danger()
                             .outline()
                             .cursor_pointer()

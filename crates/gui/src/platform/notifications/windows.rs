@@ -111,7 +111,7 @@ fn ensure_aumid_registered() {
 fn write_notification_icon() -> Option<PathBuf> {
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
-        .map(|p| p.join("oxidezap"))
+        .map(|p| p.join("RWhatsapp"))
         .unwrap_or_else(std::env::temp_dir);
     std::fs::create_dir_all(&base).ok()?;
     let path = base.join("rwhatsapp-notification-icon.png");
@@ -322,7 +322,7 @@ fn hashed_toast_tag(tag: &str) -> String {
 fn toast_avatar_dir() -> Option<PathBuf> {
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
-        .map(|p| p.join("oxidezap").join("toast-avatars"))
+        .map(|p| p.join("RWhatsapp").join("toast-avatars"))
         .unwrap_or_else(|| std::env::temp_dir().join("rwhatsapp-toast-avatars"));
     std::fs::create_dir_all(&base).ok()?;
     Some(base)

@@ -332,7 +332,7 @@ pub const WEB_MEDIA_PATH: &str = "/media";
 /// Only a Unix endpoint is a file with a name in a directory.
 #[cfg(unix)]
 const SOCKET_NAME: &str = "daemon.sock";
-const DIR_NAME: &str = "oxidezap";
+const DIR_NAME: &str = "RWhatsapp";
 const MEDIA_DIR: &str = "media";
 
 /// Where the daemon listens and a client connects.

@@ -33,7 +33,7 @@ pub fn path() -> Option<PathBuf> {
                     .map(|home| home.join(".config"))
             })?
     };
-    Some(dir.join("oxidezap").join("background.json"))
+    Some(dir.join("RWhatsapp").join("background.json"))
 }
 
 /// Whether the daemon should keep running once the window is closed.

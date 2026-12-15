@@ -14,7 +14,10 @@
 //! independent, so a chain reordered around one of these draws the same
 //! element it drew before.
 
-use gpui::{App, Div, ElementId, Hsla, ParentElement as _, Pixels, SharedString, Styled as _, div};
+use gpui::{
+    App, Div, ElementId, Hsla, InteractiveElement as _, ParentElement as _, Pixels, SharedString,
+    Styled as _, div,
+};
 use gpui_component::ActiveTheme as _;
 use gpui_component::Icon;
 use gpui_component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
@@ -162,6 +165,8 @@ pub fn icon_button(
     Button::new(id)
         .icon(icon)
         .ghost()
+        .rounded_full()
+        .hover(|s| s.bg(gpui::hsla(0.0, 0.0, 1.0, 0.10)))
         .tooltip(tooltip)
         .w(frame)
         .h(frame)

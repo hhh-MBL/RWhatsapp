@@ -147,7 +147,7 @@ fn front_end_program() -> Option<std::path::PathBuf> {
     const NAME: &str = if cfg!(windows) {
         "oxidezap.exe"
     } else {
-        "oxidezap"
+        "RWhatsapp"
     };
     if let Some(named) = std::env::var_os(FRONT_END_ENV).filter(|value| !value.is_empty()) {
         // The user's own variable naming their own program: theirs to

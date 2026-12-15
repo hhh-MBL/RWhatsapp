@@ -70,7 +70,7 @@ fn install_dir() -> Result<PathBuf, String> {
 }
 
 fn data_dir() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("oxidezap"))
+    std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("RWhatsapp"))
 }
 
 fn run_install(silent: bool) -> Result<(), String> {

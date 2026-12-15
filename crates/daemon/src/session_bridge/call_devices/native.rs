@@ -15,7 +15,7 @@ fn directory_from(
         xdg.and_then(nonempty)
             .or_else(|| home.and_then(nonempty).map(|p| p.join(".config")))
     }?;
-    Some(base.join("oxidezap"))
+    Some(base.join("RWhatsapp"))
 }
 fn directory() -> Result<PathBuf, String> {
     directory_from(

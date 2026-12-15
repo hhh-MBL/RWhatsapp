@@ -861,7 +861,7 @@ fn render_chat_area(
                     div()
                         .id("pinned-message-banner")
                         .w_full()
-                        .h(gpui::px(48.0))
+                        .h(gpui::px(44.0))
                         .flex_shrink_0()
                         .flex()
                         .items_center()
@@ -874,26 +874,30 @@ fn render_chat_area(
                             Icon::new(ProductIcon::Pin)
                                 .size(metrics.icon_small())
                                 .flex_shrink_0()
-                                .text_color(cx.theme().primary),
+                                .text_color(cx.theme().muted_foreground),
                         )
                         .child(
                             div()
                                 .flex_1()
                                 .min_w_0()
                                 .flex()
-                                .flex_col()
+                                .items_center()
+                                .gap(metrics.space_xs())
                                 .overflow_hidden()
                                 .child(
                                     div()
-                                        .text_size(metrics.text_micro())
+                                        .flex_shrink_0()
+                                        .text_size(metrics.text_small())
                                         .font_weight(gpui::FontWeight::SEMIBOLD)
-                                        .text_color(cx.theme().primary)
-                                        .child(pinned.sender),
+                                        .text_color(cx.theme().foreground)
+                                        .child(format!("{}:", pinned.sender)),
                                 )
                                 .child(
                                     div()
+                                        .flex_1()
+                                        .min_w_0()
                                         .text_size(metrics.text_small())
-                                        .text_color(cx.theme().foreground)
+                                        .text_color(cx.theme().muted_foreground)
                                         .truncate()
                                         .when(is_rtl, Styled::text_right)
                                         .child(pinned.preview),
@@ -904,6 +908,7 @@ fn render_chat_area(
                                 .icon(IconName::Close)
                                 .ghost()
                                 .rounded_full()
+                                .hover(|s| s.bg(gpui::hsla(0.0, 0.0, 1.0, 0.10)))
                                 .tooltip("Unpin message")
                                 .cursor_pointer()
                                 .on_click(move |_, _, cx| {

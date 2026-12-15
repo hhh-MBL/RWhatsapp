@@ -182,7 +182,7 @@ mod imp {
                     std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config"))
                 })?
         };
-        Some(dir.join("oxidezap").join("account-selection.json"))
+        Some(dir.join("RWhatsapp").join("account-selection.json"))
     }
 
     pub(super) fn read() -> Result<Option<String>, String> {

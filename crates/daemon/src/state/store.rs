@@ -48,7 +48,7 @@ impl TrayState {
     #[must_use]
     pub fn title(&self) -> String {
         match self.shown_unread() {
-            0 => "oxidezap".to_string(),
+            0 => "RWhatsapp".to_string(),
             n => format!("oxidezap ({n})"),
         }
     }

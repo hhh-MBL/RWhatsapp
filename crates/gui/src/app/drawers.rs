@@ -137,14 +137,14 @@ fn starred_store_path() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-        .map(|base| base.join("oxidezap").join("starred-messages.json"))
+        .map(|base| base.join("RWhatsapp").join("starred-messages.json"))
 }
 
 fn drawer_thumb_dir() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-        .map(|base| base.join("oxidezap").join("drawer-thumbs"))
+        .map(|base| base.join("RWhatsapp").join("drawer-thumbs"))
 }
 
 fn safe_thumb_path(msg_id: &str) -> Option<PathBuf> {

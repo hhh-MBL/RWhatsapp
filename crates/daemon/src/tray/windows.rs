@@ -112,7 +112,7 @@ fn build(initial: &TrayState) -> Result<TrayIcon, String> {
         .map_err(|e| format!("building the tray menu: {e}"))?;
 
     TrayIconBuilder::new()
-        .with_id("oxidezap")
+        .with_id("RWhatsapp")
         .with_menu_on_left_click(false)
         .with_tooltip(initial.single_line())
         .with_menu(Box::new(menu))

@@ -1267,7 +1267,7 @@ fn pinned_store_path() -> Option<std::path::PathBuf> {
     {
         std::env::var_os("LOCALAPPDATA")
             .map(std::path::PathBuf::from)
-            .map(|base| base.join("oxidezap").join("pinned-messages.json"))
+            .map(|base| base.join("RWhatsapp").join("pinned-messages.json"))
     }
     #[cfg(target_family = "wasm")]
     {
@@ -2244,7 +2244,7 @@ impl WhatsAppApp {
     fn local_favorites_path() -> Option<std::path::PathBuf> {
         Some(
             std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
-                .join("oxidezap")
+                .join("RWhatsapp")
                 .join("chat-favorites.json"),
         )
     }

@@ -80,7 +80,7 @@ mod imp {
                         .map(|home| home.join(".config"))
                 })?
         };
-        Some(dir.join("oxidezap").join("theme.json"))
+        Some(dir.join("RWhatsapp").join("theme.json"))
     }
 
     /// The path, in words: it is a file a person opens in an editor, so the
