@@ -325,6 +325,50 @@ fn apply_history_conversation(
     Ok(())
 }
 
+/// Persist a HistorySync-discovered pinned message into `%LOCALAPPDATA%\RWhatsapp\pinned-messages.json`.
+fn record_history_pinned_message(
+    chat_jid: &str,
+    message_id: &str,
+    is_unpin: bool,
+    sender: &str,
+    preview: &str,
+) {
+    #[cfg(not(target_family = "wasm"))]
+    {
+        let Some(base) = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let path = base.join("RWhatsapp").join("pinned-messages.json");
+        let mut map: std::collections::HashMap<String, serde_json::Value> =
+            std::fs::read_to_string(&path)
+                .ok()
+                .and_then(|raw| serde_json::from_str(&raw).ok())
+                .unwrap_or_default();
+        if is_unpin {
+            map.remove(chat_jid);
+        } else {
+            map.insert(
+                chat_jid.to_owned(),
+                serde_json::json!({
+                    "message_id": message_id,
+                    "sender": sender,
+                    "preview": preview.trim().replace('\n', " "),
+                }),
+            );
+        }
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(json) = serde_json::to_string(&map) {
+            let _ = std::fs::write(path, json);
+        }
+    }
+    #[cfg(target_family = "wasm")]
+    {
+        let _ = (chat_jid, message_id, is_unpin, sender, preview);
+    }
+}
+
 pub(super) fn apply_history_message(
     conn: &mut SqliteConnection,
     device_id: i32,
@@ -359,7 +403,44 @@ pub(super) fn apply_history_message(
         cs.contacts |= upsert_contact_push_name(conn, device_id, sender, name)?;
     }
 
+    // REA-verified WhatsApp HistorySync pinned messages:
+    // 1. `WebMessageInfo.pin_in_chat` (proto field 54) attached directly to a pinned message.
+    if let Some(pin) = wmi.pin_in_chat.as_option() {
+        let is_unpin = pin
+            .r#type
+            .is_some_and(|t| format!("{t:?}").to_ascii_lowercase().contains("unpin"));
+        let target_id = pin
+            .key
+            .as_option()
+            .and_then(|k| k.id.as_deref())
+            .unwrap_or(msg_id);
+        let preview = wmi
+            .message
+            .as_option()
+            .and_then(|m| match classify(m) {
+                MessageOp::Store { text, .. } => text,
+                _ => None,
+            })
+            .unwrap_or_else(|| "Pinned message".to_owned());
+        let sender_label = if from_me {
+            "You"
+        } else {
+            wmi.push_name.as_deref().filter(|s| !s.is_empty()).unwrap_or("Pinned")
+        };
+        record_history_pinned_message(chat, target_id, is_unpin, sender_label, &preview);
+    }
+
     if let Some(message) = wmi.message.as_option() {
+        // 2. `Message.pin_in_chat_message` (proto field 63) inside HistorySync.
+        if let Some(pin) = message.pin_in_chat_message.as_option()
+            && let Some(target_id) = pin.key.as_option().and_then(|k| k.id.as_deref())
+        {
+            let is_unpin = pin
+                .r#type
+                .is_some_and(|t| format!("{t:?}").to_ascii_lowercase().contains("unpin"));
+            let sender_label = wmi.push_name.as_deref().filter(|s| !s.is_empty()).unwrap_or("Pinned");
+            record_history_pinned_message(chat, target_id, is_unpin, sender_label, "Pinned message");
+        }
         // Own-device history carries the reveal key inline for a scheduled
         // message, so its envelope opens here instead of sitting pending
         // for a recipient notification this device will never receive.
