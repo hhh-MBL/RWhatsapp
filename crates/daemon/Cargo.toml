@@ -9,7 +9,7 @@ authors.workspace = true
 repository.workspace = true
 
 [[bin]]
-name = "oxidezapd"
+name = "RWhatsapp-daemon"
 path = "src/main.rs"
 
 [features]

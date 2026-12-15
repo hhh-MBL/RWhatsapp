@@ -28,7 +28,7 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         println!("cargo:rerun-if-changed=whatsapp.rc");
         println!("cargo:rerun-if-changed=assets/whatsapp.ico");
-        embed_resource::compile_for("whatsapp.rc", ["oxidezap"], embed_resource::NONE)
+        embed_resource::compile_for("whatsapp.rc", ["RWhatsapp"], embed_resource::NONE)
             .manifest_required()
             .expect("compile the Windows app icon");
     }

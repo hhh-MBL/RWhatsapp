@@ -254,7 +254,7 @@ catalog! {
     Diagnostics => ("DIAGNOSTICS", "DIAGNÓSTICO", "אבחון");
     Background => ("BACKGROUND", "SEGUNDO PLANO", "רקע");
     KeepRunningInBackground => ("Keep running in the background after closing the window", "Continuar em segundo plano ao fechar a janela", "המשך פעילות ברקע");
-    KeepRunningNote => ("Off: closing the window also stops OxideZap, so it uses no memory. On: it stays in the menu bar or tray and notifications keep arriving; quit it from the tray icon.", "Desligado: fechar a janela também encerra o OxideZap e libera a memória. Ligado: ele continua na barra de menus ou na bandeja e as notificações continuam chegando; encerre pelo ícone da bandeja.", "היישום ימשיך לפעול לאחר סגירת החלון");
+    KeepRunningNote => ("Off: closing the window also stops RWhatsapp, so it uses no memory. On: it stays in the menu bar or tray and notifications keep arriving; quit it from the tray icon.", "Desligado: fechar a janela também encerra o RWhatsapp e libera a memória. Ligado: ele continua na barra de menus ou na bandeja e as notificações continuam chegando; encerre pelo ícone da bandeja.", "היישום ימשיך לפעול לאחר סגירת החלון");
     LogLevel => ("Log level", "Nível de log", "רמת רישום");
     KeptIn => ("Kept in", "Salvo em", "נשמר ב");
     NowhereItLastsForThisRun => ("nowhere — it lasts for this run", "nenhum local, vale apenas nesta execução", "עד לסגירה בלבד");
@@ -428,7 +428,7 @@ catalog! {
     FaultOversizedTitle => ("This window cannot read what the background service sent", "Esta janela não conseguiu ler os dados do serviço", "אין אפשרות לקרוא את המידע משירות הרקע");
     FaultOversizedBody => ("One frame was larger than this window will accept, and attaching again would meet the same one. Your messages are safe on this device.", "O serviço enviou mais dados de uma vez do que esta janela aceita. Reconectar repetiria o problema. Suas mensagens estão seguras neste dispositivo.", "המידע גדול מדי להצגה בחלון זה");
     FaultMismatchedTitle => ("This window and the background service disagree", "Esta janela e o serviço são incompatíveis", "גרסאות החלון והשירות שונות");
-    FaultMismatchedBody => ("They are different versions. Quit oxidezap completely and start it again; reconnecting will not help.", "As versões são diferentes. Feche o oxidezap completamente e abra novamente. Reconectar não resolverá.", "יש לסגור את היישום לגמרי ולהפעיל אותו מחדש");
+    FaultMismatchedBody => ("They are different versions. Quit RWhatsapp completely and start it again; reconnecting will not help.", "As versões são diferentes. Feche o RWhatsapp completamente e abra novamente. Reconectar não resolverá.", "יש לסגור את היישום לגמרי ולהפעיל אותו מחדש");
     LogOffNote => ("Nothing is logged at all.", "Nenhum log será registrado.", "אין רישום");
     LogErrorNote => ("Only failures.", "Apenas falhas.", "תקלות בלבד");
     LogWarnNote => ("Failures and anything suspicious.", "Falhas e ocorrências suspeitas.", "תקלות ואזהרות");

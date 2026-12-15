@@ -782,12 +782,24 @@ pub fn render_message_bubble(
             let mut menu = menu;
             {
                 let star_entity = ctx_entity.clone();
+                let pin_entity = ctx_entity.clone();
+                let pin_jid = ctx_jid.clone();
+                let pin_id = ctx_msg_id.clone();
                 let star_jid = ctx_jid.clone();
                 let star_id = ctx_msg_id.clone();
                 let info_entity = ctx_entity.clone();
                 let info_jid = ctx_jid.clone();
                 let info_id = ctx_msg_id.clone();
                 menu = menu
+                    .item(
+                        gpui_component::menu::PopupMenuItem::new("Pin / Unpin message")
+                            .icon(Icon::new(ProductIcon::Pin))
+                            .on_click(move |_, _window, cx| {
+                                pin_entity.update(cx, |app, cx| {
+                                    app.toggle_pin_message(pin_jid.clone(), pin_id.clone(), cx);
+                                });
+                            }),
+                    )
                     .item(
                         gpui_component::menu::PopupMenuItem::new(if ctx_starred {
                             "Unstar message"

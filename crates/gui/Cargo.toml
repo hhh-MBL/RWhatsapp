@@ -13,7 +13,7 @@ repository.workspace = true
 # the same `main` becomes the module's start function, which is what trunk
 # builds from `web/index.html`.
 [[bin]]
-name = "oxidezap"
+name = "RWhatsapp"
 path = "src/main.rs"
 
 [dependencies]

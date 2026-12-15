@@ -848,6 +848,68 @@ fn render_chat_area(
             ),
             Some(chat) => {
                 let is_group = chat.is_group;
+                let pinned_banner = entity
+                    .read(cx)
+                    .pinned_message_for(&chat.jid)
+                    .cloned()
+                    .map(|pinned| {
+                    let unpin_entity = entity.clone();
+                    let unpin_jid = chat.jid.clone();
+                    let is_rtl = crate::components::text_direction::is_rtl(&pinned.preview);
+                    div()
+                        .id("pinned-message-banner")
+                        .w_full()
+                        .h(gpui::px(48.0))
+                        .flex_shrink_0()
+                        .flex()
+                        .items_center()
+                        .gap(metrics.space_md())
+                        .px(metrics.space_lg())
+                        .bg(cx.theme().sidebar)
+                        .border_b_1()
+                        .border_color(cx.theme().border)
+                        .child(
+                            Icon::new(ProductIcon::Pin)
+                                .size(metrics.icon_small())
+                                .flex_shrink_0()
+                                .text_color(cx.theme().primary),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .overflow_hidden()
+                                .child(
+                                    div()
+                                        .text_size(metrics.text_micro())
+                                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                                        .text_color(cx.theme().primary)
+                                        .child(pinned.sender),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(metrics.text_small())
+                                        .text_color(cx.theme().foreground)
+                                        .truncate()
+                                        .when(is_rtl, Styled::text_right)
+                                        .child(pinned.preview),
+                                ),
+                        )
+                        .child(
+                            Button::new("unpin-banner-btn")
+                                .icon(IconName::Close)
+                                .ghost()
+                                .rounded_full()
+                                .tooltip("Unpin message")
+                                .cursor_pointer()
+                                .on_click(move |_, _, cx| {
+                                    unpin_entity
+                                        .update(cx, |app, cx| app.unpin_message(&unpin_jid, cx));
+                                }),
+                        )
+                });
                 el.child(render_chat_header(
                     chat,
                     typing,
@@ -861,6 +923,7 @@ fn render_chat_area(
                     media,
                     cx,
                 ))
+                .children(pinned_banner)
                 .children(search_bar)
                 .children(banner.map(|(name, elapsed)| {
                     render_return_banner(name, elapsed, entity.clone(), metrics, cx)

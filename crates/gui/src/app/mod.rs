@@ -1182,6 +1182,8 @@ pub struct WhatsAppApp {
     last_avatar_window_fingerprint: Option<u64>,
     /// Ready avatar cache keys for any JID (including group senders who have no 1-on-1 chat row).
     sender_avatars: HashMap<String, String>,
+    /// Pinned message per chat JID (persisted locally).
+    pinned_messages: HashMap<String, PinnedMessage>,
     update_state: UpdateState,
 }
 
@@ -1250,6 +1252,45 @@ pub(super) fn clear_window_message_selection(window: &mut Window, cx: &mut App) 
         window.window_handle().window_id(),
         cx,
     );
+}
+
+/// A message pinned to the top of a conversation.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct PinnedMessage {
+    pub message_id: String,
+    pub sender: String,
+    pub preview: String,
+}
+
+fn pinned_store_path() -> Option<std::path::PathBuf> {
+    #[cfg(not(target_family = "wasm"))]
+    {
+        std::env::var_os("LOCALAPPDATA")
+            .map(std::path::PathBuf::from)
+            .map(|base| base.join("oxidezap").join("pinned-messages.json"))
+    }
+    #[cfg(target_family = "wasm")]
+    {
+        None
+    }
+}
+
+fn load_pinned_messages() -> HashMap<String, PinnedMessage> {
+    pinned_store_path()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+
+fn save_pinned_messages(map: &HashMap<String, PinnedMessage>) {
+    if let Some(path) = pinned_store_path() {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(json) = serde_json::to_string(map) {
+            let _ = std::fs::write(path, json);
+        }
+    }
 }
 
 impl WhatsAppApp {
@@ -1759,6 +1800,7 @@ impl WhatsAppApp {
             avatar_manager: crate::session::avatar::AvatarManager::new(),
             last_avatar_window_fingerprint: None,
             sender_avatars: HashMap::new(),
+            pinned_messages: load_pinned_messages(),
             update_state: UpdateState::default(),
         };
         #[cfg(all(target_os = "windows", not(test)))]
@@ -1768,6 +1810,66 @@ impl WhatsAppApp {
 
     pub fn update_state(&self) -> &UpdateState {
         &self.update_state
+    }
+
+    pub fn pinned_message_for(&self, chat_jid: &str) -> Option<&PinnedMessage> {
+        self.pinned_messages.get(chat_jid)
+    }
+
+    pub fn toggle_pin_message(
+        &mut self,
+        chat_jid: String,
+        message_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        if self
+            .pinned_messages
+            .get(&chat_jid)
+            .is_some_and(|p| p.message_id == message_id)
+        {
+            self.pinned_messages.remove(&chat_jid);
+            save_pinned_messages(&self.pinned_messages);
+            cx.notify();
+            return;
+        }
+        let Some(chat) = self.find_chat(&chat_jid) else {
+            return;
+        };
+        let Some(msg) = chat.messages.iter().find(|m| m.id == message_id) else {
+            return;
+        };
+        let sender = if msg.is_from_me {
+            "You".to_owned()
+        } else {
+            msg.sender_name
+                .clone()
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| chat.name.clone())
+        };
+        let preview = if !msg.content.trim().is_empty() {
+            msg.content.trim().replace('\n', " ")
+        } else if msg.media.is_some() {
+            "Media".to_owned()
+        } else {
+            "Pinned message".to_owned()
+        };
+        self.pinned_messages.insert(
+            chat_jid,
+            PinnedMessage {
+                message_id,
+                sender,
+                preview,
+            },
+        );
+        save_pinned_messages(&self.pinned_messages);
+        cx.notify();
+    }
+
+    pub fn unpin_message(&mut self, chat_jid: &str, cx: &mut Context<Self>) {
+        if self.pinned_messages.remove(chat_jid).is_some() {
+            save_pinned_messages(&self.pinned_messages);
+            cx.notify();
+        }
     }
 
     #[cfg(all(target_os = "windows", not(test)))]
