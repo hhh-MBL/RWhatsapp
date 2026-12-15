@@ -29,7 +29,7 @@ pub fn render(
 ) -> AnyElement {
     let body = match section {
         SettingsSection::Account => account(app, entity, metrics, cx),
-        SettingsSection::Notifications => notifications(metrics, cx),
+        SettingsSection::Notifications => notifications(app, entity, metrics, cx),
         SettingsSection::AudioVideo => super::devices::render(app, entity.clone(), metrics, cx),
         SettingsSection::Privacy => privacy(entity.clone(), metrics, cx),
         SettingsSection::Storage => storage(app, entity, metrics, cx),
@@ -424,10 +424,57 @@ fn account(
     .into_any_element()
 }
 
-fn notifications(metrics: Metrics, cx: &App) -> AnyElement {
+fn notifications(
+    app: &WhatsAppApp,
+    entity: Entity<WhatsAppApp>,
+    metrics: Metrics,
+    cx: &App,
+) -> AnyElement {
+    let sounds_on = app.notification_sounds_enabled();
     group(
         label(crate::tr!(Notifications), metrics, cx),
-        pending(crate::tr!(NotificationsGuidance), metrics, cx),
+        div()
+            .w_full()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(metrics.space_lg())
+            .p(metrics.space_lg())
+            .rounded(metrics.radius_md())
+            .bg(cx.theme().secondary)
+            .border_1()
+            .border_color(cx.theme().border)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(metrics.space_xxs())
+                    .child(
+                        div()
+                            .text_size(metrics.text_body())
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(cx.theme().foreground)
+                            .child("Notification sounds"),
+                    )
+                    .child(
+                        div()
+                            .text_size(metrics.text_small())
+                            .text_color(cx.theme().muted_foreground)
+                            .child("Play a chime for incoming notifications. Turn off to mute sounds while still seeing notifications."),
+                    ),
+            )
+            .child(
+                gpui_component::switch::Switch::new("settings-notification-sounds")
+                    .checked(sounds_on)
+                    .on_click(move |checked: &bool, _window, cx| {
+                        let enabled = *checked;
+                        entity.update(cx, |app, cx| {
+                            app.set_notification_sounds_enabled(enabled, cx);
+                        });
+                    }),
+            ),
         metrics,
     )
     .into_any_element()

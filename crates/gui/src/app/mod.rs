@@ -1184,6 +1184,8 @@ pub struct WhatsAppApp {
     sender_avatars: HashMap<String, String>,
     /// Pinned message per chat JID (persisted locally).
     pinned_messages: HashMap<String, PinnedMessage>,
+    /// Whether incoming message notifications play a chime sound.
+    notification_sounds_enabled: bool,
     update_state: UpdateState,
 }
 
@@ -1290,6 +1292,35 @@ fn save_pinned_messages(map: &HashMap<String, PinnedMessage>) {
         if let Ok(json) = serde_json::to_string(map) {
             let _ = std::fs::write(path, json);
         }
+    }
+}
+
+fn notification_sound_path() -> Option<std::path::PathBuf> {
+    #[cfg(not(target_family = "wasm"))]
+    {
+        std::env::var_os("LOCALAPPDATA")
+            .map(std::path::PathBuf::from)
+            .map(|base| base.join("RWhatsapp").join("notification-sound.txt"))
+    }
+    #[cfg(target_family = "wasm")]
+    {
+        None
+    }
+}
+
+fn load_notification_sounds_enabled() -> bool {
+    notification_sound_path()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .map(|raw| raw.trim() != "off")
+        .unwrap_or(true)
+}
+
+fn save_notification_sounds_enabled(enabled: bool) {
+    if let Some(path) = notification_sound_path() {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::write(path, if enabled { "on" } else { "off" });
     }
 }
 
@@ -1801,6 +1832,7 @@ impl WhatsAppApp {
             last_avatar_window_fingerprint: None,
             sender_avatars: HashMap::new(),
             pinned_messages: load_pinned_messages(),
+            notification_sounds_enabled: load_notification_sounds_enabled(),
             update_state: UpdateState::default(),
         };
         #[cfg(all(target_os = "windows", not(test)))]
@@ -1810,6 +1842,18 @@ impl WhatsAppApp {
 
     pub fn update_state(&self) -> &UpdateState {
         &self.update_state
+    }
+
+    pub fn notification_sounds_enabled(&self) -> bool {
+        self.notification_sounds_enabled
+    }
+
+    pub fn set_notification_sounds_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        if self.notification_sounds_enabled != enabled {
+            self.notification_sounds_enabled = enabled;
+            save_notification_sounds_enabled(enabled);
+            cx.notify();
+        }
     }
 
     pub fn pinned_message_for(&self, chat_jid: &str) -> Option<PinnedMessage> {
@@ -4320,12 +4364,17 @@ impl WhatsAppApp {
         }
         let tag = notification_tag(chat_jid);
         let media_cache = self.media_cache();
-        // Play the official WhatsApp Desktop notification chime (`whatsapp_windows_pn_02`).
-        #[cfg(windows)]
-        let custom=self.extra_notification(chat_jid,&title,&body);
-        #[cfg(not(windows))]
-        let custom=false;
-        if !custom { oxidezap_audio::play_ui_sound(oxidezap_audio::UiSound::IncomingMessage); }
+        // Play the notification chime only when notification sounds are enabled.
+        // Desktop notification toasts still appear normally when sounds are muted.
+        if self.notification_sounds_enabled {
+            #[cfg(windows)]
+            let custom = self.extra_notification(chat_jid, &title, &body);
+            #[cfg(not(windows))]
+            let custom = false;
+            if !custom {
+                oxidezap_audio::play_ui_sound(oxidezap_audio::UiSound::IncomingMessage);
+            }
+        }
         // The native path can include a cached profile image as a content
         // thumbnail. Its reader runs off the UI thread after macOS confirms
         // authorization. Web builds and non-bundle tests stay on GPUI's path.
