@@ -4173,6 +4173,13 @@ impl WhatsAppApp {
         let Some(chat) = self.find_chat(chat_jid) else {
             return;
         };
+        // Never show desktop notifications or play sounds for channels or communities.
+        if chat_jid.ends_with("@newsletter")
+            || Destination::Channels.matches(chat)
+            || Destination::Communities.matches(chat)
+        {
+            return;
+        }
         // The event's policy was read from the durable store after commit.
         // This Chat may be a snapshot placeholder or a brand-new live row,
         // so its mute/archive defaults cannot override that answer.
