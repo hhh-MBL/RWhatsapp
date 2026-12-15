@@ -186,8 +186,8 @@ debug = false
 # fat LTO + a single codegen unit is worth several MiB across a tree this size.
 # It costs release build time, which is why the nightly job builds the same
 # profile only on main rather than per PR.
-lto = "fat"
-codegen-units = 1
+lto = "thin"
+codegen-units = 16
 # gpui only reaches for catch_unwind in its test harness, so aborting loses no
 # runtime recovery and drops the unwind tables.
 panic = "abort"
