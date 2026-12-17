@@ -88,6 +88,7 @@ impl WhatsAppClient {
                 Some(id) => Some(quoted_for_reply(&live.chat_store, &chat, &id).await?),
                 None => None,
             };
+            let mut wire_text = text.clone();
             let mut mentioned: Vec<String> =
                 mentions.into_iter().filter(|jid| !jid.is_empty()).collect();
             let at_queries = extract_at_queries(&text);
@@ -96,7 +97,6 @@ impl WhatsAppClient {
                 if let Ok(roster) = live.client.groups().routing_info(&chat).await {
                     let mine = super::history::own_jids(&live.client);
                     let mut seen: std::collections::HashSet<_> = mentioned.iter().cloned().collect();
-                    let lower_text = text.to_lowercase();
                     for p in &roster.participants {
                         let jid = p.to_non_ad_string();
                         if mine.contains(&jid) || seen.contains(&jid) {
@@ -108,35 +108,52 @@ impl WhatsAppClient {
                             continue;
                         }
                         let user_lower = p.user.to_lowercase();
-                        let mut matched = at_queries
-                            .iter()
-                            .any(|q| q == &user_lower || user_lower.ends_with(q));
-                        if !matched {
-                            if let Some(display_name) = live
-                                .chat_store
-                                .chat(p)
-                                .await
-                                .ok()
-                                .flatten()
-                                .and_then(|c| c.name)
+                        let mut matched_token: Option<String> = None;
+                        for q in &at_queries {
+                            if q == &user_lower || user_lower.ends_with(q) {
+                                matched_token = Some(format!("@{q}"));
+                                break;
+                            }
+                        }
+                        if matched_token.is_none() {
+                            if let Some(display_name) =
+                                live.names.known(&live.client, p, None).await
                             {
                                 let display_lower = display_name.trim().to_lowercase();
-                                if !display_lower.is_empty()
-                                    && (lower_text.contains(&format!("@{display_lower}"))
-                                        || at_queries.iter().any(|q| {
-                                            display_lower == *q
+                                if !display_lower.is_empty() {
+                                    let full_needle = format!("@{display_lower}");
+                                    if wire_text.to_lowercase().contains(&full_needle) {
+                                        matched_token = Some(full_needle);
+                                    } else {
+                                        for q in &at_queries {
+                                            if display_lower == *q
                                                 || display_lower
                                                     .split_whitespace()
                                                     .any(|part| part == q)
-                                        }))
-                                {
-                                    matched = true;
+                                            {
+                                                matched_token = Some(format!("@{q}"));
+                                                break;
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
-                        if matched {
+                        if let Some(needle_lower) = matched_token {
                             seen.insert(jid.clone());
                             mentioned.push(jid);
+                            // WhatsApp clients render a blue clickable mention when the text
+                            // contains `@<jid.user>` matching `context_info.mentioned_jid`.
+                            let replacement = format!("@{}", p.user);
+                            let lower_now = wire_text.to_lowercase();
+                            if let Some(pos) = lower_now.find(&needle_lower) {
+                                let end = pos + needle_lower.len();
+                                if wire_text.is_char_boundary(pos)
+                                    && wire_text.is_char_boundary(end)
+                                {
+                                    wire_text.replace_range(pos..end, &replacement);
+                                }
+                            }
                         }
                     }
                 }
@@ -152,7 +169,7 @@ impl WhatsAppClient {
                         whatsapp_rust::protobuf::MessageField::some({
                             let mut constructed: wa::message::ExtendedTextMessage =
                                 Default::default();
-                            constructed.text = Some(text.clone());
+                            constructed.text = Some(wire_text.clone());
                             constructed.context_info =
                                 whatsapp_rust::protobuf::MessageField::some(context);
                             constructed
@@ -162,7 +179,7 @@ impl WhatsAppClient {
             } else {
                 {
                     let mut constructed: wa::Message = Default::default();
-                    constructed.conversation = Some(text.clone());
+                    constructed.conversation = Some(wire_text.clone());
                     constructed
                 }
             };
