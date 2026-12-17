@@ -54,18 +54,23 @@ pub fn render_nav_rail(
         update_state,
         UpdateState::Available { .. } | UpdateState::Downloading { .. }
     );
-    let (update_tooltip, update_color, show_update_dot) = match update_state {
+    let (update_tooltip, update_color, show_update_dot, download_pct) = match update_state {
         UpdateState::Available { version, .. } => (
             format!("Update available: {version} — click to install & restart"),
             cx.theme().primary,
             true,
+            None,
         ),
-        UpdateState::Downloading { version } => (
-            format!("Downloading update {version}..."),
+        UpdateState::Downloading {
+            version,
+            progress_pct,
+        } => (
+            format!("Downloading update {version}... ({progress_pct}%)"),
             cx.theme().primary,
             false,
+            Some(*progress_pct),
         ),
-        _ => (String::new(), cx.theme().muted_foreground, false),
+        _ => (String::new(), cx.theme().muted_foreground, false, None),
     };
 
     let base = div()
@@ -190,6 +195,9 @@ pub fn render_nav_rail(
                                         });
                                     }),
                             )
+                            .when_some(download_pct, |el, pct| {
+                                el.child(render_progress_ring(target, pct, update_color))
+                            })
                             .when(show_update_dot, |el| {
                                 el.child(
                                     div()
@@ -378,4 +386,69 @@ fn render_destination(
                     }),
             )
         })
+}
+
+fn render_progress_ring(
+    size: gpui::Pixels,
+    progress_pct: u8,
+    color: gpui::Hsla,
+) -> impl IntoElement {
+    let frac = (progress_pct as f32 / 100.0).clamp(0.0, 1.0);
+    let track_color = color.opacity(0.22);
+    gpui::canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let cx = bounds.origin.x + bounds.size.width / 2.0;
+            let cy = bounds.origin.y + bounds.size.height / 2.0;
+            let r = (bounds.size.width.min(bounds.size.height) / 2.0) - gpui::px(2.5);
+            if r <= gpui::px(1.0) {
+                return;
+            }
+            let r_f32: f32 = r.into();
+            let steps = 48usize;
+
+            let mut track = gpui::PathBuilder::stroke(gpui::px(2.2));
+            for i in 0..=steps {
+                let angle = -std::f32::consts::FRAC_PI_2
+                    + (i as f32 / steps as f32) * std::f32::consts::TAU;
+                let pt = gpui::point(
+                    cx + gpui::px(r_f32 * angle.cos()),
+                    cy + gpui::px(r_f32 * angle.sin()),
+                );
+                if i == 0 {
+                    track.move_to(pt);
+                } else {
+                    track.line_to(pt);
+                }
+            }
+            if let Ok(path) = track.build() {
+                window.paint_path(path, track_color);
+            }
+
+            if frac > 0.0 {
+                let arc_steps = ((steps as f32 * frac).ceil() as usize).max(2);
+                let mut arc = gpui::PathBuilder::stroke(gpui::px(2.4));
+                for i in 0..=arc_steps {
+                    let angle = -std::f32::consts::FRAC_PI_2
+                        + (i as f32 / arc_steps as f32) * (std::f32::consts::TAU * frac);
+                    let pt = gpui::point(
+                        cx + gpui::px(r_f32 * angle.cos()),
+                        cy + gpui::px(r_f32 * angle.sin()),
+                    );
+                    if i == 0 {
+                        arc.move_to(pt);
+                    } else {
+                        arc.line_to(pt);
+                    }
+                }
+                if let Ok(path) = arc.build() {
+                    window.paint_path(path, color);
+                }
+            }
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size(size)
 }

@@ -34,6 +34,7 @@ pub enum UpdateState {
     },
     Downloading {
         version: String,
+        progress_pct: u8,
     },
     Error(String),
 }
@@ -178,7 +179,11 @@ pub fn check_latest_release(_repo: &str) -> Result<Option<ReleaseInfo>, String> 
 /// Download the release zip, extract it, and spawn a detached `.cmd` script that
 /// waits for `oxidezap.exe` to exit, replaces the binaries, and relaunches the app.
 #[cfg(target_os = "windows")]
-pub fn download_and_stage_update(download_url: &str, version: &str) -> Result<(), String> {
+pub fn download_and_stage_update(
+    download_url: &str,
+    version: &str,
+    progress: std::sync::Arc<std::sync::atomic::AtomicU8>,
+) -> Result<(), String> {
     use std::os::windows::process::CommandExt as _;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     const DETACHED_PROCESS: u32 = 0x0000_0008;
@@ -199,25 +204,61 @@ pub fn download_and_stage_update(download_url: &str, version: &str) -> Result<()
     // revocation check failures and is much faster than PowerShell Invoke-WebRequest),
     // then launch it in `--silent` mode to replace files and relaunch RWhatsapp.exe.
     if download_url.to_ascii_lowercase().ends_with(".exe") {
+        use std::io::Read as _;
+        use std::sync::atomic::Ordering;
         let setup_path = stage_root.join("RWhatsapp-Setup.exe");
-        let output = std::process::Command::new("curl.exe")
+        let mut child = std::process::Command::new("curl.exe")
             .args([
-                "-fSL",
+                "-fL",
                 "--ssl-no-revoke",
                 "--retry",
                 "2",
+                "-#",
                 "-A",
                 "rwhatsapp-updater",
                 "-o",
                 &setup_path.to_string_lossy(),
                 download_url,
             ])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
             .creation_flags(CREATE_NO_WINDOW)
-            .output()
+            .spawn()
             .map_err(|e| format!("failed to download {version}: {e}"))?;
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            let brief = stderr
+
+        let mut stderr_tail = String::new();
+        if let Some(mut stderr) = child.stderr.take() {
+            let mut buf = [0u8; 256];
+            let mut chunk = String::new();
+            while let Ok(n) = stderr.read(&mut buf) {
+                if n == 0 {
+                    break;
+                }
+                let s = String::from_utf8_lossy(&buf[..n]);
+                chunk.push_str(&s);
+                if chunk.len() > 512 {
+                    let drain = chunk.len() - 256;
+                    chunk.drain(..drain);
+                }
+                for part in chunk.split(['\r', '\n']) {
+                    if let Some(pct_idx) = part.rfind('%') {
+                        let before = &part[..pct_idx];
+                        if let Some(num_str) = before.split_whitespace().last() {
+                            if let Ok(val) = num_str.parse::<f32>() {
+                                let clamped = val.clamp(0.0, 100.0).round() as u8;
+                                progress.store(clamped, Ordering::Relaxed);
+                            }
+                        }
+                    }
+                }
+                stderr_tail = chunk.clone();
+            }
+        }
+        let status = child
+            .wait()
+            .map_err(|e| format!("failed waiting for download {version}: {e}"))?;
+        if !status.success() {
+            let brief = stderr_tail
                 .lines()
                 .rev()
                 .find(|l| !l.trim().is_empty())
@@ -225,6 +266,7 @@ pub fn download_and_stage_update(download_url: &str, version: &str) -> Result<()
                 .trim();
             return Err(brief.to_owned());
         }
+        progress.store(100, Ordering::Relaxed);
         let meta = std::fs::metadata(&setup_path)
             .map_err(|e| format!("downloaded installer missing: {e}"))?;
         if meta.len() < 1_000_000 {

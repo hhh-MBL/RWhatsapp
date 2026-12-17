@@ -1992,13 +1992,42 @@ impl WhatsAppApp {
             } => {
                 self.update_state = UpdateState::Downloading {
                     version: version.clone(),
+                    progress_pct: 0,
                 };
                 cx.notify();
+                let progress = std::sync::Arc::new(std::sync::atomic::AtomicU8::new(0));
+                let dl_progress = progress.clone();
+                let poll_version = version.clone();
+                let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                let dl_done = done.clone();
+                cx.spawn(async move |this, cx| {
+                    let mut last = 0u8;
+                    while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                        smol::Timer::after(std::time::Duration::from_millis(80)).await;
+                        let pct = progress.load(std::sync::atomic::Ordering::Relaxed);
+                        if pct != last {
+                            last = pct;
+                            let _ = this.update(cx, |app, cx| {
+                                if matches!(app.update_state, UpdateState::Downloading { .. }) {
+                                    app.update_state = UpdateState::Downloading {
+                                        version: poll_version.clone(),
+                                        progress_pct: pct,
+                                    };
+                                    cx.notify();
+                                }
+                            });
+                        }
+                    }
+                })
+                .detach();
                 cx.spawn(async move |this, cx| {
                     let v = version.clone();
-                    let result =
-                        smol::unblock(move || updater::download_and_stage_update(&download_url, &v))
-                            .await;
+                    let result = smol::unblock(move || {
+                        let r = updater::download_and_stage_update(&download_url, &v, dl_progress);
+                        dl_done.store(true, std::sync::atomic::Ordering::Relaxed);
+                        r
+                    })
+                    .await;
                     let _ = this.update(cx, |app, cx| match result {
                         Ok(()) => {
                             app.stop_daemon_with_window();
