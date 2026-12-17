@@ -164,6 +164,10 @@ pub struct InputAreaView {
     /// configured and closed, real work, on every render of the composer,
     /// for a value that cannot change while the tab is open.
     can_record: bool,
+    /// Group members available for `@` mention autocomplete: `(display_name, detail)`.
+    mention_candidates: Vec<(String, String)>,
+    /// Active `@query` at the end of the composer input, if any.
+    mention_query: Option<String>,
 }
 
 impl EventEmitter<InputAreaEvent> for InputAreaView {}
@@ -232,6 +236,8 @@ impl InputAreaView {
             // to send what it encodes: a daemon over the bridge, the tab
             // holding the account, or the page's own session.
             can_record: oxidezap_audio::can_record(),
+            mention_candidates: Vec::new(),
+            mention_query: None,
         }
     }
 
@@ -248,17 +254,66 @@ impl InputAreaView {
                 self.submit_input(window, cx);
             }
             InputEvent::Change => {
-                // Handle typing indicator - minimal work, no notify unless direction flips.
+                // Handle typing indicator - minimal work, no notify unless direction or @mention flips.
                 let text = self.input.read(cx).text().to_string();
                 let next_rtl = super::text_direction::is_rtl_with_keyboard(&text);
+                let next_query = if self.mention_candidates.is_empty() {
+                    None
+                } else {
+                    active_mention_query(&text)
+                };
+                let mut changed = false;
                 if next_rtl != self.composer_rtl {
                     self.composer_rtl = next_rtl;
+                    changed = true;
+                }
+                if next_query != self.mention_query {
+                    self.mention_query = next_query;
+                    changed = true;
+                }
+                if changed {
                     cx.notify();
                 }
                 self.on_keystroke(cx);
             }
             _ => {}
         }
+    }
+
+    pub fn set_mention_candidates(
+        &mut self,
+        candidates: Vec<(String, String)>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.mention_candidates == candidates {
+            return;
+        }
+        self.mention_candidates = candidates;
+        if self.mention_candidates.is_empty() {
+            self.mention_query = None;
+        } else {
+            let text = self.input.read(cx).text().to_string();
+            self.mention_query = active_mention_query(&text);
+        }
+        cx.notify();
+    }
+
+    fn insert_mention(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let current = self.input.read(cx).text().to_string();
+        let next = if let Some(at_pos) = trailing_mention_start(&current) {
+            format!("{}@{} ", &current[..at_pos], name)
+        } else {
+            format!("{current}@{name} ")
+        };
+        self.mention_query = None;
+        let focus = self.input.read(cx).focus_handle(cx);
+        let len = next.chars().count();
+        self.input.update(cx, |input, cx| {
+            input.set_value(next, window, cx);
+            input.set_cursor_position(gpui_component::input::Position::new(0, len as u32), window, cx);
+        });
+        window.focus(&focus, cx);
+        cx.notify();
     }
 
     fn paste_image(&mut self, cx: &mut Context<Self>) {
@@ -536,6 +591,20 @@ impl Render for InputAreaView {
                             }),
                     )
             }))
+            .children(
+                self.mention_query
+                    .as_deref()
+                    .filter(|_| !self.mention_candidates.is_empty() && !is_recording)
+                    .map(|q| {
+                        render_mention_popup(
+                            q,
+                            &self.mention_candidates,
+                            entity.clone(),
+                            metrics,
+                            cx,
+                        )
+                    }),
+            )
             .children(
                 self.reply
                     .clone()
@@ -849,6 +918,100 @@ fn render_level(level: f32, metrics: Metrics, cx: &App) -> impl IntoElement + us
 }
 
 /// The message being replied to, above the field, with a way to drop it.
+fn trailing_mention_start(text: &str) -> Option<usize> {
+    let last_ws = text
+        .rfind(char::is_whitespace)
+        .map(|i| i + text[i..].chars().next().map_or(1, char::len_utf8))
+        .unwrap_or(0);
+    let token = &text[last_ws..];
+    if let Some(rest) = token.strip_prefix('@')
+        && !rest.contains('@')
+    {
+        return Some(last_ws);
+    }
+    None
+}
+
+fn active_mention_query(text: &str) -> Option<String> {
+    let start = trailing_mention_start(text)?;
+    Some(text[start + 1..].to_lowercase())
+}
+
+fn render_mention_popup(
+    query: &str,
+    candidates: &[(String, String)],
+    entity: Entity<InputAreaView>,
+    metrics: Metrics,
+    cx: &App,
+) -> impl IntoElement {
+    let mut rows: Vec<(String, String)> = Vec::new();
+    if query.is_empty()
+        || "all".starts_with(query)
+        || "everyone".starts_with(query)
+        || "כולם".starts_with(query)
+    {
+        rows.push(("all".to_string(), "Mention everyone in this group".to_string()));
+    }
+    for (name, detail) in candidates {
+        if query.is_empty()
+            || name.to_lowercase().contains(query)
+            || detail.to_lowercase().contains(query)
+        {
+            rows.push((name.clone(), detail.clone()));
+            if rows.len() >= 12 {
+                break;
+            }
+        }
+    }
+    let hover_bg = cx.theme().list_hover;
+    div()
+        .id("composer-mention-popup")
+        .mb(metrics.space_xs())
+        .max_h(gpui::px(220.0))
+        .overflow_y_scroll()
+        .rounded(metrics.radius_md())
+        .border_1()
+        .border_color(cx.theme().border)
+        .bg(cx.theme().popover)
+        .py(metrics.space_xxs())
+        .flex()
+        .flex_col()
+        .children(rows.into_iter().enumerate().map(move |(ix, (name, detail))| {
+            let pick_entity = entity.clone();
+            let pick_name = name.clone();
+            div()
+                .id(gpui::SharedString::from(format!("mention-pick-{ix}")))
+                .px(metrics.space_md())
+                .py(metrics.space_xs())
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(metrics.space_md())
+                .cursor_pointer()
+                .hover(move |s| s.bg(hover_bg))
+                .on_click(move |_, window, cx| {
+                    pick_entity.update(cx, |view, cx| {
+                        view.insert_mention(&pick_name, window, cx);
+                    });
+                })
+                .child(
+                    div()
+                        .text_size(metrics.text_body())
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .text_color(cx.theme().foreground)
+                        .child(format!("@{name}")),
+                )
+                .when(!detail.is_empty(), |el| {
+                    el.child(
+                        div()
+                            .text_size(metrics.text_small())
+                            .text_color(cx.theme().muted_foreground)
+                            .child(detail),
+                    )
+                })
+        }))
+}
+
 fn render_reply_bar(
     reply: ReplyDraft,
     entity: Entity<InputAreaView>,

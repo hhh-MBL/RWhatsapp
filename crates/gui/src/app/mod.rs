@@ -1629,6 +1629,7 @@ impl WhatsAppApp {
                     FromDaemon::Members(roster) => entity.update(cx, |app, cx| {
                         app.rosters_in_flight.remove(&roster.jid);
                         app.group_rosters.insert(roster.jid.clone(), roster);
+                        app.sync_composer_mentions(cx);
                         cx.notify();
                     }),
                     // Released rather than remembered as a failure: the next
@@ -3686,6 +3687,7 @@ impl WhatsAppApp {
         }
 
         self.request_group_members(&jid);
+        self.sync_composer_mentions(cx);
 
         // Scroll to the last message
         self.scroll_to_last_message();
@@ -3712,6 +3714,55 @@ impl WhatsAppApp {
     /// Who is in `jid`, as far as this window has been told.
     pub fn group_members(&self, jid: &str) -> Option<&oxidezap_core::GroupRoster> {
         self.group_rosters.get(jid)
+    }
+
+    /// Push the active group's participants into the composer for `@` mention autocomplete.
+    fn sync_composer_mentions(&self, cx: &mut App) {
+        let Some(input) = self.input_area.as_ref() else {
+            return;
+        };
+        let mut candidates: Vec<(String, String)> = Vec::new();
+        if let Some(jid) = self.selected_chat.as_deref()
+            && jid.contains("@g.us")
+        {
+            let mut seen = std::collections::HashSet::new();
+            if let Some(roster) = self.group_rosters.get(jid) {
+                for m in &roster.members {
+                    if m.is_self {
+                        continue;
+                    }
+                    let phone = m.jid.split('@').next().unwrap_or(&m.jid).to_string();
+                    let display = m
+                        .name
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_owned)
+                        .unwrap_or_else(|| phone.clone());
+                    let detail = if display != phone { phone } else { String::new() };
+                    if seen.insert(display.to_lowercase()) {
+                        candidates.push((display, detail));
+                    }
+                }
+            } else if let Some(chat) = self.find_chat(jid) {
+                for (p_jid, p_name) in &chat.participants {
+                    let phone = p_jid.split('@').next().unwrap_or(p_jid).to_string();
+                    let display = if !p_name.trim().is_empty() {
+                        p_name.trim().to_string()
+                    } else {
+                        phone.clone()
+                    };
+                    let detail = if display != phone { phone } else { String::new() };
+                    if seen.insert(display.to_lowercase()) {
+                        candidates.push((display, detail));
+                    }
+                }
+            }
+            candidates.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
+        }
+        input.update(cx, |view, cx| {
+            view.set_mention_candidates(candidates, cx);
+        });
     }
 
     /// Retry connection after an error
