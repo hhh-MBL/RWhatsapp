@@ -742,15 +742,15 @@ pub fn init_app_bindings(cx: &mut gpui::App) {
         // arrow keys belong to the composer's caret everywhere else.
         KeyBinding::new("left", ViewerPrev, Some(VIEWER_CONTEXT)),
         KeyBinding::new("right", ViewerNext, Some(VIEWER_CONTEXT)),
-        KeyBinding::new("secondary-c", ViewerCopy, Some(VIEWER_CONTEXT)),
-        KeyBinding::new("secondary-s", ViewerSave, Some(VIEWER_CONTEXT)),
+        KeyBinding::new("ctrl-c", ViewerCopy, Some(VIEWER_CONTEXT)),
+        KeyBinding::new("ctrl-s", ViewerSave, Some(VIEWER_CONTEXT)),
         KeyBinding::new("=", ViewerZoomIn, Some(VIEWER_CONTEXT)),
         KeyBinding::new("+", ViewerZoomIn, Some(VIEWER_CONTEXT)),
-        KeyBinding::new("secondary-=", ViewerZoomIn, Some(VIEWER_CONTEXT)),
+        KeyBinding::new("ctrl-=", ViewerZoomIn, Some(VIEWER_CONTEXT)),
         KeyBinding::new("-", ViewerZoomOut, Some(VIEWER_CONTEXT)),
-        KeyBinding::new("secondary--", ViewerZoomOut, Some(VIEWER_CONTEXT)),
+        KeyBinding::new("ctrl--", ViewerZoomOut, Some(VIEWER_CONTEXT)),
         KeyBinding::new("0", ViewerZoomReset, Some(VIEWER_CONTEXT)),
-        KeyBinding::new("secondary-0", ViewerZoomReset, Some(VIEWER_CONTEXT)),
+        KeyBinding::new("ctrl-0", ViewerZoomReset, Some(VIEWER_CONTEXT)),
         KeyBinding::new("space", ViewerTogglePlay, Some(VIEWER_CONTEXT)),
         // Dismissing the topmost surface is a window-level command; each
         // overlay decides in turn whether it is the one that closes.
