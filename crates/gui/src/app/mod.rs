@@ -4621,10 +4621,16 @@ impl WhatsAppApp {
         let Some(chat) = self.find_chat_mut(&chat_jid) else {
             return;
         };
+        let effective_status =
+            if chat.is_group && matches!(status, MessageStatus::Read | MessageStatus::Played) {
+                MessageStatus::Delivered
+            } else {
+                status
+            };
         let advanced = if receipt_type == ReceiptType::PlayedSelf {
             advance_authorless_self_play(chat, &chat_jid, &message_ids)
         } else {
-            chat.advance_status(&message_ids, status)
+            chat.advance_status(&message_ids, effective_status)
         };
         // A read receipt is also the peer telling us they opened the chat,
         // which clears our own unread state for the messages named.
