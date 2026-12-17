@@ -123,9 +123,20 @@ impl WhatsAppApp {
     pub fn close_media_viewer(&mut self, cx: &mut Context<Self>) -> bool {
         let closed = self.viewer.update(cx, |state, cx| state.close(cx));
         if closed {
+            self.stop_user_media();
             cx.notify();
         }
         closed
+    }
+
+    pub fn zoom_media_viewer(&mut self, delta: f32, cx: &mut Context<Self>) {
+        self.viewer.update(cx, |state, cx| state.zoom_by(delta, cx));
+        cx.notify();
+    }
+
+    pub fn reset_media_viewer_zoom(&mut self, cx: &mut Context<Self>) {
+        self.viewer.update(cx, |state, cx| state.reset_zoom(cx));
+        cx.notify();
     }
 
     /// Walk to the next picture in the conversation.

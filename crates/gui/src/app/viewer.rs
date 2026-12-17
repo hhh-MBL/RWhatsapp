@@ -75,6 +75,20 @@ impl Viewer {
     ///
     /// Re-resolved first: a download finishing adds a picture either side,
     /// and stepping over a stale list would skip it.
+    pub(super) fn zoom_by(&mut self, delta: f32, cx: &mut Context<Self>) {
+        if let Some(viewer) = self.showing.as_mut() {
+            viewer.zoom_by(delta);
+            cx.notify();
+        }
+    }
+
+    pub(super) fn reset_zoom(&mut self, cx: &mut Context<Self>) {
+        if let Some(viewer) = self.showing.as_mut() {
+            viewer.reset_zoom();
+            cx.notify();
+        }
+    }
+
     pub(super) fn step(
         &mut self,
         forward: bool,
@@ -162,6 +176,7 @@ pub struct MediaViewer {
     /// timeline puts them in, so left and right mean what they look like.
     pub items: Vec<String>,
     pub current: usize,
+    pub zoom: f32,
 }
 
 impl MediaViewer {
@@ -178,6 +193,7 @@ impl MediaViewer {
                 jid,
                 items: vec![message_id.to_owned()],
                 current: 0,
+                zoom: 1.0,
             });
         }
 
@@ -191,6 +207,7 @@ impl MediaViewer {
             jid,
             items,
             current,
+            zoom: 1.0,
         })
     }
 
@@ -212,6 +229,7 @@ impl MediaViewer {
         if self.items.len() < 2 {
             return;
         }
+        self.zoom = 1.0;
         let last = self.items.len() - 1;
         self.current = if forward {
             if self.current >= last {
@@ -224,6 +242,14 @@ impl MediaViewer {
         } else {
             self.current - 1
         };
+    }
+
+    pub fn zoom_by(&mut self, delta: f32) {
+        self.zoom = (self.zoom + delta).clamp(0.5, 4.0);
+    }
+
+    pub fn reset_zoom(&mut self) {
+        self.zoom = 1.0;
     }
 
     /// Re-resolve against the chat's current messages.

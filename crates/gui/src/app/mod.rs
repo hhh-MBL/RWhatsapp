@@ -391,6 +391,18 @@ actions!(
         ViewerPrev,
         /// The next picture in the fullscreen viewer.
         ViewerNext,
+        /// Copy the current media in the fullscreen viewer to the clipboard.
+        ViewerCopy,
+        /// Save/download the current media in the fullscreen viewer.
+        ViewerSave,
+        /// Zoom in on the current image in the fullscreen viewer.
+        ViewerZoomIn,
+        /// Zoom out on the current image in the fullscreen viewer.
+        ViewerZoomOut,
+        /// Reset zoom to 100% in the fullscreen viewer.
+        ViewerZoomReset,
+        /// Toggle video play/pause in the fullscreen viewer.
+        ViewerTogglePlay,
     ]
 );
 
@@ -730,6 +742,16 @@ pub fn init_app_bindings(cx: &mut gpui::App) {
         // arrow keys belong to the composer's caret everywhere else.
         KeyBinding::new("left", ViewerPrev, Some(VIEWER_CONTEXT)),
         KeyBinding::new("right", ViewerNext, Some(VIEWER_CONTEXT)),
+        KeyBinding::new("secondary-c", ViewerCopy, Some(VIEWER_CONTEXT)),
+        KeyBinding::new("secondary-s", ViewerSave, Some(VIEWER_CONTEXT)),
+        KeyBinding::new("=", ViewerZoomIn, Some(VIEWER_CONTEXT)),
+        KeyBinding::new("+", ViewerZoomIn, Some(VIEWER_CONTEXT)),
+        KeyBinding::new("secondary-=", ViewerZoomIn, Some(VIEWER_CONTEXT)),
+        KeyBinding::new("-", ViewerZoomOut, Some(VIEWER_CONTEXT)),
+        KeyBinding::new("secondary--", ViewerZoomOut, Some(VIEWER_CONTEXT)),
+        KeyBinding::new("0", ViewerZoomReset, Some(VIEWER_CONTEXT)),
+        KeyBinding::new("secondary-0", ViewerZoomReset, Some(VIEWER_CONTEXT)),
+        KeyBinding::new("space", ViewerTogglePlay, Some(VIEWER_CONTEXT)),
         // Dismissing the topmost surface is a window-level command; each
         // overlay decides in turn whether it is the one that closes.
         KeyBinding::new("escape", CloseOverlay, None),

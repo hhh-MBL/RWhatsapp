@@ -1267,6 +1267,166 @@ impl WhatsAppApp {
         .detach();
     }
 
+    /// Copy an image (as a bitmap) or video/file (as a file drop) to the OS clipboard.
+    pub fn copy_media(&mut self, message_id: &str, cx: &mut Context<Self>) {
+        let Some(media) = self
+            .selected_chat_data()
+            .and_then(|chat| {
+                chat.messages
+                    .iter()
+                    .find(|message| message.id == message_id)
+                    .cloned()
+            })
+            .and_then(|message| message.media)
+            .filter(|media| !media.data.is_empty())
+        else {
+            self.notify_user("Media is still loading.", Tone::Problem, cx);
+            return;
+        };
+
+        let is_image = media.media_type == oxidezap_core::MediaType::Image;
+        let file_name = media
+            .file_name
+            .clone()
+            .unwrap_or_else(|| default_media_name(message_id, &media.mime_type));
+        let data = Arc::clone(&media.data);
+        let account = MediaAccount::capture(self);
+
+        cx.spawn(async move |entity: WeakEntity<Self>, cx| {
+            let res: Result<String, String> = smol::unblock(move || {
+                #[cfg(target_os = "windows")]
+                {
+                    use std::os::windows::process::CommandExt as _;
+                    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+                    let dir = std::env::temp_dir().join("rwhatsapp-clipboard");
+                    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                    if is_image {
+                        let png_path = dir.join("clip.png");
+                        let img = image::load_from_memory(&data)
+                            .map_err(|e| format!("cannot decode image: {e}"))?;
+                        img.save_with_format(&png_path, image::ImageFormat::Png)
+                            .map_err(|e| format!("cannot save temp image: {e}"))?;
+                        let escaped = png_path.to_string_lossy().replace('\'', "''");
+                        let script = format!(
+                            "Add-Type -AssemblyName System.Windows.Forms; \
+                             Add-Type -AssemblyName System.Drawing; \
+                             $img = [System.Drawing.Image]::FromFile('{escaped}'); \
+                             [System.Windows.Forms.Clipboard]::SetImage($img); \
+                             $img.Dispose()"
+                        );
+                        let out = std::process::Command::new("powershell.exe")
+                            .args(["-STA", "-NoProfile", "-NonInteractive", "-Command", &script])
+                            .creation_flags(CREATE_NO_WINDOW)
+                            .output()
+                            .map_err(|e| e.to_string())?;
+                        if !out.status.success() {
+                            return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+                        }
+                        Ok("Copied image to clipboard".to_string())
+                    } else {
+                        let safe_name: String = file_name
+                            .chars()
+                            .map(|c| if matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') { '_' } else { c })
+                            .collect();
+                        let file_path = dir.join(if safe_name.is_empty() { "media.bin" } else { &safe_name });
+                        std::fs::write(&file_path, &*data).map_err(|e| e.to_string())?;
+                        let escaped = file_path.to_string_lossy().replace('\'', "''");
+                        let script = format!(
+                            "Add-Type -AssemblyName System.Windows.Forms; \
+                             $list = New-Object System.Collections.Specialized.StringCollection; \
+                             [void]$list.Add('{escaped}'); \
+                             [System.Windows.Forms.Clipboard]::SetFileDropList($list)"
+                        );
+                        let out = std::process::Command::new("powershell.exe")
+                            .args(["-STA", "-NoProfile", "-NonInteractive", "-Command", &script])
+                            .creation_flags(CREATE_NO_WINDOW)
+                            .output()
+                            .map_err(|e| e.to_string())?;
+                        if !out.status.success() {
+                            return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+                        }
+                        Ok("Copied file to clipboard".to_string())
+                    }
+                }
+                #[cfg(not(target_os = "windows"))]
+                {
+                    let _ = (is_image, file_name, data);
+                    Err("Clipboard media copy is only implemented on Windows".to_string())
+                }
+            })
+            .await;
+
+            let (text, tone) = match res {
+                Ok(msg) => (msg, Tone::Info),
+                Err(err) => (format!("Copy failed: {err}"), Tone::Problem),
+            };
+            let _ = entity.update(cx, |app, cx| {
+                if account.is_current(app) {
+                    app.notify_user(text, tone, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Save media to a temp file and open it in the system's default viewer/player.
+    pub fn open_media_external(&mut self, message_id: &str, cx: &mut Context<Self>) {
+        let Some(media) = self
+            .selected_chat_data()
+            .and_then(|chat| {
+                chat.messages
+                    .iter()
+                    .find(|message| message.id == message_id)
+                    .cloned()
+            })
+            .and_then(|message| message.media)
+            .filter(|media| !media.data.is_empty())
+        else {
+            self.notify_user("Media is still loading.", Tone::Problem, cx);
+            return;
+        };
+
+        let file_name = media
+            .file_name
+            .clone()
+            .unwrap_or_else(|| default_media_name(message_id, &media.mime_type));
+        let data = Arc::clone(&media.data);
+        let account = MediaAccount::capture(self);
+
+        cx.spawn(async move |entity: WeakEntity<Self>, cx| {
+            let res: Result<(), String> = smol::unblock(move || {
+                let dir = std::env::temp_dir().join("rwhatsapp-open");
+                std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                let safe_name: String = file_name
+                    .chars()
+                    .map(|c| if matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') { '_' } else { c })
+                    .collect();
+                let path = dir.join(if safe_name.is_empty() { "media.bin" } else { &safe_name });
+                std::fs::write(&path, &*data).map_err(|e| e.to_string())?;
+                #[cfg(target_os = "windows")]
+                {
+                    use std::os::windows::process::CommandExt as _;
+                    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+                    std::process::Command::new("cmd")
+                        .args(["/C", "start", "", &path.to_string_lossy()])
+                        .creation_flags(CREATE_NO_WINDOW)
+                        .spawn()
+                        .map_err(|e| e.to_string())?;
+                }
+                Ok(())
+            })
+            .await;
+            if let Err(err) = res {
+                let _ = entity.update(cx, |app, cx| {
+                    if account.is_current(app) {
+                        app.notify_user(format!("Could not open file: {err}"), Tone::Problem, cx);
+                    }
+                });
+            }
+        })
+        .detach();
+    }
+
     /// Get the video player state for a message (if any)
     pub fn video_player_state(&self, message_id: &str) -> Option<VideoPlayerState> {
         self.video_players.get(message_id).map(|p| p.state())

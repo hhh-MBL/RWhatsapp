@@ -19,11 +19,15 @@ use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::spinner::Spinner;
 use gpui_component::{Disableable as _, FocusTrapElement as _, Icon, IconName, Sizable as _};
 
-use crate::app::{MediaViewer, VIEWER_CONTEXT, ViewerNext, ViewerPrev, WhatsAppApp};
+use crate::app::{
+    MediaViewer, VIEWER_CONTEXT, ViewerCopy, ViewerNext, ViewerPrev, ViewerSave, ViewerTogglePlay,
+    ViewerZoomIn, ViewerZoomOut, ViewerZoomReset, WhatsAppApp,
+};
 use crate::components::ProductIcon;
 use crate::components::parts;
 use crate::theme::Metrics;
 use crate::utils::format_list_time;
+use crate::video::VideoPlayerState;
 
 /// How much of a caption the viewer shows before it scrolls, in multiples of
 /// its own type size.
@@ -41,6 +45,8 @@ pub struct ViewerProps {
     /// current frame instead.
     pub image: Option<RetainedImage>,
     pub frame: Option<Arc<RenderImage>>,
+    pub video_state: Option<VideoPlayerState>,
+    pub video_progress: f32,
     pub is_loading: bool,
     pub author: SharedString,
 }
@@ -56,18 +62,41 @@ pub fn render_media_viewer(
     let scrim_entity = entity.clone();
     let key_prev_entity = entity.clone();
     let key_next_entity = entity.clone();
+    let key_copy_entity = entity.clone();
+    let key_save_entity = entity.clone();
+    let key_zoom_in_entity = entity.clone();
+    let key_zoom_out_entity = entity.clone();
+    let key_zoom_reset_entity = entity.clone();
+    let key_play_entity = entity.clone();
+    let wheel_entity = entity.clone();
     let prev_entity = entity.clone();
     let next_entity = entity.clone();
-    let close_entity = entity.clone();
-    let save_entity = entity;
+    let bar_entity = entity.clone();
+    let video_entity = entity;
     let message_id = props.message.id.clone();
+    let copy_id = message_id.clone();
+    let save_id = message_id.clone();
+    let play_id = message_id.clone();
+    let video_btn_id = message_id.clone();
     let can_step = viewer.can_step();
+    let zoom = viewer.zoom;
     let position: Option<SharedString> = viewer.position().map(Into::into);
     let is_video = props
         .message
         .media
         .as_ref()
         .is_some_and(|media| media.media_type == MediaType::Video);
+    let video_downloadable = props
+        .message
+        .media
+        .as_ref()
+        .and_then(|media| media.downloadable.clone());
+    let key_video_dl = video_downloadable.clone();
+    let has_bytes = props
+        .message
+        .media
+        .as_ref()
+        .is_some_and(|media| !media.data.is_empty() && !media.data_is_preview);
     let caption: Option<SharedString> = props
         .message
         .media
@@ -87,7 +116,16 @@ pub fn render_media_viewer(
         // scrim still reached the timeline underneath and scrolled the
         // conversation nobody could see. Swallowing it here is what makes the
         // picture the only thing on screen that responds.
-        .on_scroll(|_, _window, cx| cx.stop_propagation())
+        .on_scroll(move |event, _window, cx| {
+            cx.stop_propagation();
+            if !is_video {
+                let dy: f32 = event.delta.pixel_delta(gpui::px(20.0)).y.into();
+                if dy.abs() > 0.1 {
+                    let step = if dy > 0.0 { 0.25 } else { -0.25 };
+                    wheel_entity.update(cx, |app, cx| app.zoom_media_viewer(step, cx));
+                }
+            }
+        })
         // Mouse-up is where GPUI synthesizes click handlers. Stop both halves
         // of the pointer sequence at the modal, after a child control has had
         // its own chance to act, and occlude overlapping hitboxes behind it.
@@ -105,6 +143,34 @@ pub fn render_media_viewer(
         .on_action(move |_: &ViewerNext, _window, cx| {
             key_next_entity.update(cx, |app, cx| app.step_media_viewer(true, cx));
         })
+        .on_action(move |_: &ViewerCopy, _window, cx| {
+            key_copy_entity.update(cx, |app, cx| app.copy_media(&copy_id, cx));
+        })
+        .on_action(move |_: &ViewerSave, _window, cx| {
+            key_save_entity.update(cx, |app, cx| app.save_media(&save_id, cx));
+        })
+        .on_action(move |_: &ViewerZoomIn, _window, cx| {
+            if !is_video {
+                key_zoom_in_entity.update(cx, |app, cx| app.zoom_media_viewer(0.25, cx));
+            }
+        })
+        .on_action(move |_: &ViewerZoomOut, _window, cx| {
+            if !is_video {
+                key_zoom_out_entity.update(cx, |app, cx| app.zoom_media_viewer(-0.25, cx));
+            }
+        })
+        .on_action(move |_: &ViewerZoomReset, _window, cx| {
+            if !is_video {
+                key_zoom_reset_entity.update(cx, |app, cx| app.reset_media_viewer_zoom(cx));
+            }
+        })
+        .on_action(move |_: &ViewerTogglePlay, _window, cx| {
+            if is_video {
+                if let Some(dl) = key_video_dl.clone() {
+                    key_play_entity.update(cx, |app, cx| app.toggle_video(play_id.clone(), dl, cx));
+                }
+            }
+        })
         .absolute()
         .inset_0()
         .flex()
@@ -116,17 +182,10 @@ pub fn render_media_viewer(
             props.author,
             when,
             position,
-            // The bytes, not the picture. `save_media` writes `media.data`
-            // and never asks the decoder anything, so gating on a decoded
-            // image refused to save exactly the file worth saving elsewhere:
-            // one this build cannot display but another program can.
-            props
-                .message
-                .media
-                .as_ref()
-                .is_some_and(|media| !media.data.is_empty() && !media.data_is_preview),
-            close_entity,
-            save_entity,
+            is_video,
+            zoom,
+            has_bytes,
+            bar_entity,
             message_id.clone(),
             metrics,
             cx,
@@ -183,6 +242,7 @@ pub fn render_media_viewer(
                                     props.image,
                                     props.frame,
                                     is_video,
+                                    zoom,
                                     props.is_loading,
                                     metrics,
                                     cx,
@@ -199,6 +259,74 @@ pub fn render_media_viewer(
                     },
                 )),
         )
+        .when(is_video, |el| {
+            let is_playing = matches!(props.video_state, Some(VideoPlayerState::Playing));
+            let pct = (props.video_progress.clamp(0.0, 1.0) * 100.0).round() as u32;
+            let on_scrim = parts::on_scrim(cx);
+            let accent = cx.theme().primary;
+            let dl = video_downloadable.clone();
+            el.child(
+                div()
+                    .id("viewer-video-controls")
+                    .flex_shrink_0()
+                    .px(metrics.space_xxxl())
+                    .py(metrics.space_md())
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .on_click(|_, _, cx| cx.stop_propagation())
+                    .child(
+                        div()
+                            .w(gpui::px(520.0))
+                            .max_w_full()
+                            .px(metrics.space_lg())
+                            .py(metrics.space_sm())
+                            .rounded_full()
+                            .bg(on_scrim.opacity(0.10))
+                            .flex()
+                            .items_center()
+                            .gap(metrics.space_md())
+                            .child(
+                                Button::new("viewer-video-toggle")
+                                    .ghost()
+                                    .xsmall()
+                                    .rounded_full()
+                                    .label(if is_playing { "Pause" } else { "Play" })
+                                    .tooltip("Play / Pause (Space)")
+                                    .cursor_pointer()
+                                    .on_click(move |_, _window, cx| {
+                                        if let Some(dl) = dl.clone() {
+                                            video_entity.update(cx, |app, cx| {
+                                                app.toggle_video(video_btn_id.clone(), dl, cx);
+                                            });
+                                        }
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .h(gpui::px(6.0))
+                                    .rounded_full()
+                                    .bg(on_scrim.opacity(0.22))
+                                    .child(
+                                        div()
+                                            .h_full()
+                                            .rounded_full()
+                                            .bg(accent)
+                                            .w(gpui::relative(props.video_progress.clamp(0.0, 1.0))),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .flex_shrink_0()
+                                    .font_family(cx.theme().mono_font_family.clone())
+                                    .text_size(metrics.text_meta())
+                                    .text_color(on_scrim.opacity(0.8))
+                                    .child(format!("{pct}%")),
+                            ),
+                    ),
+            )
+        })
         .children(caption.map(|caption| {
             // Bounded, and scrolled past that. A caption is the sender's text
             // with no length limit, and a band that refuses to shrink pushes
@@ -235,32 +363,40 @@ pub fn render_media_viewer(
         )
 }
 
-/// Who sent it, when, and the two things to do with it.
+/// Who sent it, when, and the actions available on this media item.
 #[allow(clippy::too_many_arguments)]
 fn render_bar(
     author: SharedString,
     when: SharedString,
     position: Option<SharedString>,
-    // Whether the viewer decoded anything, which is whether there is a file
-    // to save.
+    is_video: bool,
+    zoom: f32,
     can_save: bool,
-    close_entity: Entity<WhatsAppApp>,
-    save_entity: Entity<WhatsAppApp>,
+    entity: Entity<WhatsAppApp>,
     message_id: String,
     metrics: Metrics,
     cx: &App,
 ) -> impl IntoElement + use<> {
-    // The theme's own inks are the wrong answer here: `background` is the
-    // *deepest* surface in a dark preset, which is near-black text on a
-    // near-black scrim, and in the light preset it is white on white. The
-    // viewer's ground is its own pair of tokens for exactly that reason.
     let on_scrim = parts::on_scrim(cx);
+    let zoom_out_entity = entity.clone();
+    let zoom_reset_entity = entity.clone();
+    let zoom_in_entity = entity.clone();
+    let reply_entity = entity.clone();
+    let copy_entity = entity.clone();
+    let save_entity = entity.clone();
+    let open_entity = entity.clone();
+    let close_entity = entity;
+    let reply_id = message_id.clone();
+    let copy_id = message_id.clone();
+    let save_id = message_id.clone();
+    let open_id = message_id;
+    let zoom_pct = (zoom * 100.0).round() as u32;
 
     div()
         .flex_shrink_0()
         .flex()
         .items_center()
-        .gap(metrics.space_lg())
+        .gap(metrics.space_sm())
         .px(metrics.space_xxl())
         .py(metrics.space_lg())
         .child(
@@ -283,31 +419,103 @@ fn render_bar(
         .children(position.map(|position| {
             div()
                 .flex_shrink_0()
+                .mr(metrics.space_md())
                 .font_family(cx.theme().mono_font_family.clone())
                 .text_size(metrics.text_meta())
                 .text_color(on_scrim.opacity(0.7))
                 .child(position)
         }))
+        .when(!is_video, |el| {
+            el.child(
+                Button::new("viewer-zoom-out")
+                    .ghost()
+                    .xsmall()
+                    .label("-")
+                    .tooltip("Zoom out (-)")
+                    .cursor_pointer()
+                    .on_click(move |_, _window, cx| {
+                        zoom_out_entity.update(cx, |app, cx| app.zoom_media_viewer(-0.25, cx));
+                    }),
+            )
+            .child(
+                Button::new("viewer-zoom-reset")
+                    .ghost()
+                    .xsmall()
+                    .label(format!("{zoom_pct}%"))
+                    .tooltip("Reset zoom (0)")
+                    .cursor_pointer()
+                    .on_click(move |_, _window, cx| {
+                        zoom_reset_entity.update(cx, |app, cx| app.reset_media_viewer_zoom(cx));
+                    }),
+            )
+            .child(
+                Button::new("viewer-zoom-in")
+                    .ghost()
+                    .xsmall()
+                    .label("+")
+                    .tooltip("Zoom in (+)")
+                    .cursor_pointer()
+                    .on_click(move |_, _window, cx| {
+                        zoom_in_entity.update(cx, |app, cx| app.zoom_media_viewer(0.25, cx));
+                    }),
+            )
+        })
+        .child(
+            Button::new("viewer-reply")
+                .ghost()
+                .xsmall()
+                .label("Reply")
+                .tooltip("Reply to this message")
+                .cursor_pointer()
+                .on_click(move |_, window, cx| {
+                    reply_entity.update(cx, |app, cx| {
+                        app.close_media_viewer(cx);
+                        app.begin_reply(&reply_id, window, cx);
+                    });
+                }),
+        )
+        .child(
+            Button::new("viewer-copy")
+                .icon(Icon::new(IconName::Copy))
+                .ghost()
+                .disabled(!can_save)
+                .tooltip("Copy (Ctrl+C)")
+                .when(can_save, |button| button.cursor_pointer())
+                .on_click(move |_, _window, cx| {
+                    copy_entity.update(cx, |app, cx| app.copy_media(&copy_id, cx));
+                }),
+        )
         .child(
             Button::new("viewer-save")
                 .icon(Icon::new(IconName::ArrowDown))
                 .ghost()
                 .disabled(!can_save)
                 .tooltip(if can_save {
-                    crate::tr!(SaveToDownloads)
+                    "Download / Save (Ctrl+S)".to_string()
                 } else {
-                    crate::tr!(NothingToSaveThisFileCouldNotBeRead)
+                    crate::tr!(NothingToSaveThisFileCouldNotBeRead).to_string()
                 })
                 .when(can_save, |button| button.cursor_pointer())
                 .on_click(move |_, _window, cx| {
-                    save_entity.update(cx, |app, cx| app.save_media(&message_id, cx));
+                    save_entity.update(cx, |app, cx| app.save_media(&save_id, cx));
+                }),
+        )
+        .child(
+            Button::new("viewer-open-external")
+                .icon(Icon::new(IconName::ExternalLink))
+                .ghost()
+                .disabled(!can_save)
+                .tooltip("Open in default app")
+                .when(can_save, |button| button.cursor_pointer())
+                .on_click(move |_, _window, cx| {
+                    open_entity.update(cx, |app, cx| app.open_media_external(&open_id, cx));
                 }),
         )
         .child(
             Button::new("viewer-close")
                 .icon(Icon::new(IconName::Close))
                 .ghost()
-                .tooltip(crate::tr!(Close))
+                .tooltip("Close (Esc)")
                 .cursor_pointer()
                 .on_click(move |_, _window, cx| {
                     close_entity.update(cx, |app, cx| {
@@ -322,15 +530,11 @@ fn render_frame(
     image: Option<RetainedImage>,
     frame: Option<Arc<RenderImage>>,
     is_video: bool,
+    zoom: f32,
     is_loading: bool,
     metrics: Metrics,
     cx: &App,
 ) -> impl IntoElement + use<> {
-    // The decoded frame first. A video's own bytes decode to its poster
-    // image, so asking the still first would draw a frozen picture over a
-    // player that is running — the same ordering mistake the status reader
-    // made. The viewer only opens pictures today, which is what keeps this
-    // from being visible rather than what makes it right.
     if let Some(frame) = frame {
         return img(crate::video::video_image(frame))
             .max_w_full()
@@ -340,12 +544,16 @@ fn render_frame(
             .into_any_element();
     }
     if let Some(image) = image {
-        return img(image.source(false))
-            .max_w_full()
-            .max_h_full()
+        let base_w = gpui::px(760.0 * zoom);
+        let base_h = gpui::px(580.0 * zoom);
+        let el = img(image.source(false))
             .object_fit(gpui::ObjectFit::Contain)
-            .rounded(metrics.radius_md())
-            .into_any_element();
+            .rounded(metrics.radius_md());
+        return if (zoom - 1.0).abs() > 0.01 {
+            el.w(base_w).h(base_h).into_any_element()
+        } else {
+            el.max_w_full().max_h_full().into_any_element()
+        };
     }
 
     if is_loading {
