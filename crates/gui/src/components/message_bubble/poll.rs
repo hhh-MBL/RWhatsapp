@@ -7,7 +7,7 @@
 use gpui::{
     App, Entity, IntoElement, ParentElement, SharedString, Styled, div, prelude::FluentBuilder as _,
 };
-use gpui_component::ActiveTheme as _;
+use gpui_component::{ActiveTheme as _, Sizable as _};
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::{h_flex, v_flex};
 
@@ -181,6 +181,34 @@ pub fn render_poll(
                         )
                 }),
         )
+        .child({
+            let info_entity = entity.clone();
+            let info_chat = chat_jid.clone();
+            let info_id = message_id.to_string();
+            let label = if total > 0 {
+                format!("View votes ({total})")
+            } else {
+                "View votes".to_string()
+            };
+            div()
+                .w_full()
+                .pt(metrics.space_xs())
+                .border_t_1()
+                .border_color(cx.theme().border.opacity(0.4))
+                .child(
+                    Button::new(SharedString::from(format!("poll-info-{message_id}")))
+                        .ghost()
+                        .xsmall()
+                        .w_full()
+                        .label(label)
+                        .cursor_pointer()
+                        .on_click(move |_, window, cx| {
+                            info_entity.update(cx, |app, cx| {
+                                app.open_poll_info(&info_chat, &info_id, window, cx);
+                            });
+                        }),
+                )
+        })
 }
 
 fn render_radio(metrics: Metrics, cx: &App, confirmed: bool) -> impl IntoElement + use<> {

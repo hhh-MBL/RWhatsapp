@@ -28,7 +28,7 @@ exclude = ["examples"]
 resolver = "3"
 
 [workspace.package]
-version = "0.4.4"
+version = "0.4.5"
 edition = "2024"
 # Keep the workspace compiler floor aligned with rust-toolchain.toml and CI.
 rust-version = "1.100.0"
@@ -181,13 +181,13 @@ debug = false
 debug = false
 
 [profile.release]
-opt-level = 3
+opt-level = 2
 debug = false
 # fat LTO + a single codegen unit is worth several MiB across a tree this size.
 # It costs release build time, which is why the nightly job builds the same
 # profile only on main rather than per PR.
 lto = false
-codegen-units = 16
+codegen-units = 256
 incremental = true
 # gpui only reaches for catch_unwind in its test harness, so aborting loses no
 # runtime recovery and drops the unwind tables.

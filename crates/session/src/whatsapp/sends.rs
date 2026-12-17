@@ -20,9 +20,24 @@ pub type SentReceipt = (String, i64);
 
 fn mentions_everyone(text: &str) -> bool {
     text.split_whitespace().any(|w| {
-        w.trim_end_matches(['.', ',', '!', '?', ':'])
-            .eq_ignore_ascii_case("@all")
+        let trimmed = w.trim_end_matches(['.', ',', '!', '?', ':']);
+        trimmed.eq_ignore_ascii_case("@all")
+            || trimmed.eq_ignore_ascii_case("@everyone")
+            || trimmed == "@כולם"
     })
+}
+
+fn extract_at_queries(text: &str) -> Vec<String> {
+    text.split_whitespace()
+        .filter_map(|w| {
+            let trimmed = w.trim_end_matches(['.', ',', '!', '?', ':', ';', ')']);
+            let rest = trimmed.strip_prefix('@')?;
+            if rest.is_empty() || rest.contains('@') {
+                return None;
+            }
+            Some(rest.to_lowercase())
+        })
+        .collect()
 }
 
 #[test]
@@ -75,19 +90,54 @@ impl WhatsAppClient {
             };
             let mut mentioned: Vec<String> =
                 mentions.into_iter().filter(|jid| !jid.is_empty()).collect();
-            if chat.is_group() && mentions_everyone(&text) {
-                let roster = live
-                    .client
-                    .groups()
-                    .routing_info(&chat)
-                    .await
-                    .map_err(|e| e.to_string())?;
-                let mine = super::history::own_jids(&live.client);
-                let mut seen: std::collections::HashSet<_> = mentioned.iter().cloned().collect();
-                for p in &roster.participants {
-                    let jid = p.to_non_ad_string();
-                    if !mine.contains(&jid) && seen.insert(jid.clone()) {
-                        mentioned.push(jid);
+            let at_queries = extract_at_queries(&text);
+            let mention_all = mentions_everyone(&text);
+            if chat.is_group() && (mention_all || !at_queries.is_empty()) {
+                if let Ok(roster) = live.client.groups().routing_info(&chat).await {
+                    let mine = super::history::own_jids(&live.client);
+                    let mut seen: std::collections::HashSet<_> = mentioned.iter().cloned().collect();
+                    let lower_text = text.to_lowercase();
+                    for p in &roster.participants {
+                        let jid = p.to_non_ad_string();
+                        if mine.contains(&jid) || seen.contains(&jid) {
+                            continue;
+                        }
+                        if mention_all {
+                            seen.insert(jid.clone());
+                            mentioned.push(jid);
+                            continue;
+                        }
+                        let user_lower = p.user.to_lowercase();
+                        let mut matched = at_queries
+                            .iter()
+                            .any(|q| q == &user_lower || user_lower.ends_with(q));
+                        if !matched {
+                            if let Some(display_name) = live
+                                .chat_store
+                                .chat(p)
+                                .await
+                                .ok()
+                                .flatten()
+                                .and_then(|c| c.name)
+                            {
+                                let display_lower = display_name.trim().to_lowercase();
+                                if !display_lower.is_empty()
+                                    && (lower_text.contains(&format!("@{display_lower}"))
+                                        || at_queries.iter().any(|q| {
+                                            display_lower == *q
+                                                || display_lower
+                                                    .split_whitespace()
+                                                    .any(|part| part == q)
+                                        }))
+                                {
+                                    matched = true;
+                                }
+                            }
+                        }
+                        if matched {
+                            seen.insert(jid.clone());
+                            mentioned.push(jid);
+                        }
                     }
                 }
             }

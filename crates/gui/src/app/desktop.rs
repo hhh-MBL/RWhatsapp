@@ -21,6 +21,7 @@ pub enum Panel {
     Media,
     Poll,
     Vote,
+    PollInfo,
     Share,
     Sticker,
     Event,
@@ -41,6 +42,7 @@ impl Panel {
             Self::Media => "Media, links and docs",
             Self::Poll => "Create poll",
             Self::Vote => "Replace your vote",
+            Self::PollInfo => "Poll votes",
             Self::Share => "Share contact as text",
             Self::Sticker => "Create sticker",
             Self::Event => "Share event as text",
@@ -285,6 +287,7 @@ impl WhatsAppApp {
             Panel::Event => vec!["Event title", "Date and time", "Location or link"],
             Panel::CallReview
             | Panel::Vote
+            | Panel::PollInfo
             | Panel::Profile
             | Panel::Sticker
             | Panel::Camera
@@ -530,6 +533,60 @@ impl WhatsAppApp {
                     name: o.clone(),
                     detail: String::new(),
                     message: None,
+                })
+                .collect();
+        }
+    }
+
+    pub fn open_poll_info(
+        &mut self,
+        jid: &str,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.selected_chat.as_deref() != Some(jid) {
+            return;
+        }
+        let Some(poll) = self
+            .chat_named(jid)
+            .and_then(|c| c.messages.iter().find(|m| m.id == id))
+            .and_then(|m| m.poll.clone())
+        else {
+            return;
+        };
+        self.open_panel(Panel::PollInfo, window, cx);
+        if let Some(sheet) = self
+            .sheet
+            .as_mut()
+            .filter(|s| s.kind == Panel::PollInfo && !s.busy)
+        {
+            sheet.poll_id = poll.question.clone();
+            sheet.rows = poll
+                .options
+                .iter()
+                .enumerate()
+                .filter(|(_, o)| !o.is_empty())
+                .map(|(ix, o)| {
+                    let index = ix as u32;
+                    let voters: Vec<&str> = poll
+                        .ballots
+                        .values()
+                        .filter(|(_, _, ids)| ids.contains(&index))
+                        .map(|(_, name, _)| name.as_str())
+                        .collect();
+                    let count = voters.len();
+                    let detail = if voters.is_empty() {
+                        "No votes yet".to_string()
+                    } else {
+                        voters.join(", ")
+                    };
+                    Row {
+                        key: ix.to_string(),
+                        name: format!("{o} ({count})"),
+                        detail,
+                        message: None,
+                    }
                 })
                 .collect();
         }
@@ -786,6 +843,9 @@ impl WhatsAppApp {
                 s.limit
             ));
         }
+        if kind == Panel::PollInfo {
+            body = body.child(s.poll_id.clone());
+        }
         if kind == Panel::Media {
             body = body.child("Recent items in loaded conversations. Select to jump to a message.");
         }
@@ -850,6 +910,7 @@ impl WhatsAppApp {
                 | Panel::Share
                 | Panel::Media
                 | Panel::Vote
+            | Panel::PollInfo
                 | Panel::Profile
         ) {
             let q = s

@@ -399,6 +399,25 @@ impl WhatsAppApp {
                 at,
             } => {
                 let mine = voter == "self";
+                #[cfg(not(target_family = "wasm"))]
+                if let Some(base) = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from) {
+                    let path = base.join("RWhatsapp").join("poll-ballots.json");
+                    let mut all: std::collections::HashMap<
+                        String,
+                        std::collections::BTreeMap<String, (i64, String, Vec<u32>)>,
+                    > = std::fs::read_to_string(&path)
+                        .ok()
+                        .and_then(|s| serde_json::from_str(&s).ok())
+                        .unwrap_or_default();
+                    let key = format!("{chat_jid}::{message_id}");
+                    let entry = all.entry(key).or_default();
+                    if entry.get(&voter).is_none_or(|(prev, _, _)| at >= *prev) {
+                        entry.insert(voter.clone(), (at, name.clone(), selected.clone()));
+                        if let Ok(json) = serde_json::to_string(&all) {
+                            let _ = std::fs::write(&path, json);
+                        }
+                    }
+                }
                 if self
                     .find_chat_mut(&chat_jid)
                     .and_then(|c| c.messages.iter_mut().find(|m| m.id == message_id))

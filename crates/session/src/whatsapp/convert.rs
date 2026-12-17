@@ -59,7 +59,28 @@ pub(super) fn stored_to_chat_message(stored: oxidezap_chat_store::StoredMessage)
         .flatten()
         .map(oxidezap_chat_store::normalized_message);
     let media = base_message.and_then(|message| media::media_of(message, None));
-    let poll = base_message.and_then(poll_of);
+    let mut poll = base_message.and_then(poll_of);
+    #[cfg(not(target_family = "wasm"))]
+    if let Some(p) = poll.as_mut()
+        && let Some(base) = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from)
+    {
+        let path = base.join("RWhatsapp").join("poll-ballots.json");
+        if let Ok(text) = std::fs::read_to_string(&path)
+            && let Ok(all) = serde_json::from_str::<
+                std::collections::HashMap<
+                    String,
+                    std::collections::BTreeMap<String, (i64, String, Vec<u32>)>,
+                >,
+            >(&text)
+        {
+            let key = format!("{}::{}", stored.chat_jid.to_non_ad_string(), stored.id);
+            if let Some(ballots) = all.get(&key) {
+                for (voter, (at, name, selected)) in ballots {
+                    p.apply_ballot(voter.clone(), name.clone(), selected.clone(), *at);
+                }
+            }
+        }
+    }
     let business = base_message.and_then(oxidezap_chat_store::business_content);
     let contacts = base_message.and_then(oxidezap_chat_store::shared_contacts_text);
     let pack = base_message.and_then(oxidezap_chat_store::sticker_pack_text);
