@@ -187,16 +187,17 @@ pub fn render_nav_rail(
                                     .cursor_pointer()
                                     .child(if let Some(pct) = download_pct {
                                         let glyph = metrics.toolbar_glyph();
+                                        let ring_box = glyph + gpui::px(4.0);
                                         div()
                                             .relative()
-                                            .size(glyph)
+                                            .size(ring_box)
                                             .flex()
                                             .items_center()
                                             .justify_center()
-                                            .child(render_progress_ring(glyph, pct, update_color))
+                                            .child(render_progress_ring(ring_box, pct, update_color))
                                             .child(
                                                 Icon::new(gpui_component::IconName::ArrowUp)
-                                                    .size(glyph * 0.56)
+                                                    .size(glyph * 0.54)
                                                     .text_color(update_color),
                                             )
                                             .into_any_element()
@@ -415,7 +416,7 @@ fn render_progress_ring(
         move |bounds, _, window, _| {
             let cx = bounds.origin.x + bounds.size.width / 2.0;
             let cy = bounds.origin.y + bounds.size.height / 2.0;
-            let r = (bounds.size.width.min(bounds.size.height) / 2.0) - gpui::px(1.5);
+            let r = (bounds.size.width.min(bounds.size.height) / 2.0) - gpui::px(3.0);
             if r <= gpui::px(1.0) {
                 return;
             }
