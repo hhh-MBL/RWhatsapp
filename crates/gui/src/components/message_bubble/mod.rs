@@ -456,7 +456,6 @@ pub fn render_message_bubble(
                                         props.chat_jid.clone(),
                                         &message_id,
                                         props.attempted_vote,
-                                        None,
                                         entity.clone(),
                                         metrics,
                                         cx,

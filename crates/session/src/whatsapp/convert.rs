@@ -143,6 +143,7 @@ pub(super) fn stored_to_chat_message(stored: oxidezap_chat_store::StoredMessage)
 pub(super) fn poll_of(message: &wa::Message) -> Option<PollContent> {
     let creation = poll_creation_of(message)?;
     Some(PollContent {
+        ballots: Default::default(),
         question: creation.name.clone().unwrap_or_default(),
         // One entry per raw option, unnamed ones kept as empty
         // placeholders: filtering them out would shift every later option's
@@ -155,7 +156,10 @@ pub(super) fn poll_of(message: &wa::Message) -> Option<PollContent> {
             .iter()
             .map(|o| o.option_name.clone().unwrap_or_default())
             .collect(),
-        selectable_count: creation.selectable_options_count.unwrap_or(1).max(1),
+        selectable_count: match creation.selectable_options_count {
+            Some(0) => creation.options.len() as u32,
+            n => n.unwrap_or(1),
+        },
     })
 }
 

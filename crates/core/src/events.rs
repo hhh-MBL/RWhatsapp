@@ -133,6 +133,14 @@ pub enum UiEvent {
     AvatarsResolved {
         resolutions: Vec<AvatarResolution>,
     },
+    PollBallot {
+        chat_jid: String,
+        message_id: String,
+        voter: String,
+        name: String,
+        selected: Vec<u32>,
+        at: i64,
+    },
     ReactionReceived {
         chat_jid: String,
         message_id: String,

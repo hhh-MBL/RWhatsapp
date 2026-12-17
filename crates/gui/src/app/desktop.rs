@@ -514,6 +514,11 @@ impl WhatsAppApp {
         {
             sheet.poll_id = id.into();
             sheet.limit = poll.selectable_count as usize;
+            if let Some((_, _, choices)) = poll.ballots.get("self") {
+                sheet
+                    .selected
+                    .extend(choices.iter().map(ToString::to_string));
+            }
             sheet.selected.insert(index.to_string());
             sheet.rows = poll
                 .options

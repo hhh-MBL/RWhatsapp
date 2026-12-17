@@ -31,11 +31,20 @@ fn card(kind: BusinessKind) -> BusinessContent {
     }
 }
 fn button(out: &mut BusinessContent, label: Option<&str>, action: BusinessAction) {
+    button_with_url(out, label, action, None);
+}
+fn button_with_url(
+    out: &mut BusinessContent,
+    label: Option<&str>,
+    action: BusinessAction,
+    url: Option<&str>,
+) {
     if out.buttons.len() >= BUTTON_LIMIT {
         out.notice = Some("Additional choices are available on your phone.".into());
         return;
     }
     out.buttons.push(BusinessButton {
+        url: url.filter(|u| u.len() <= TEXT_LIMIT).map(str::to_owned),
         label: bounded_text(
             label
                 .filter(|s| !s.trim().is_empty())
@@ -209,7 +218,12 @@ pub fn business_content(message: &wa::Message) -> Option<BusinessContent> {
                         Some("cta_call") => BusinessAction::Call,
                         _ => BusinessAction::NativeFlow,
                     };
-                    button(&mut out, label, action);
+                    let url = params
+                        .as_ref()
+                        .filter(|_| action == BusinessAction::OpenLink)
+                        .and_then(|v| v.get("url"))
+                        .and_then(|v| v.as_str());
+                    button_with_url(&mut out, label, action, url);
                 }
             }
             Some(InteractiveMessage::CarouselMessage(carousel)) => {
@@ -283,7 +297,13 @@ pub fn business_content(message: &wa::Message) -> Option<BusinessContent> {
                     (b.display_text.as_deref(), BusinessAction::Reply)
                 }
                 Some(HydratedButton::UrlButton(b)) => {
-                    (b.display_text.as_deref(), BusinessAction::OpenLink)
+                    button_with_url(
+                        &mut out,
+                        b.display_text.as_deref(),
+                        BusinessAction::OpenLink,
+                        b.url.as_deref(),
+                    );
+                    continue;
                 }
                 Some(HydratedButton::CallButton(b)) => {
                     (b.display_text.as_deref(), BusinessAction::Call)
@@ -587,6 +607,21 @@ mod tests {
         message.interactive_message = MessageField::some(interactive);
         let out = business_content(&message).unwrap();
         assert_eq!(out.buttons[0].label, "Track order");
+        assert_eq!(
+            out.buttons[0].web_url().as_deref(),
+            Some("https://example.invalid/private")
+        );
+        assert_eq!(out.buttons[1].web_url(), None);
+        let mut invalid = out.buttons[0].clone();
+        for raw in [
+            "javascript:alert(1)",
+            "file:///test",
+            "https://user@host.invalid",
+            "invalid",
+        ] {
+            invalid.url = Some(raw.into());
+            assert_eq!(invalid.web_url(), None);
+        }
         assert_eq!(out.buttons[1].label, "Unsupported button");
         let summary = out.summary();
         for hidden in ["secret", "hidden", "https://", "malformed"] {

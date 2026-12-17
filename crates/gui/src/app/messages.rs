@@ -718,6 +718,7 @@ mod tests {
             body: message.content.clone(),
             footer: "_Example shop_".into(),
             buttons: vec![BusinessButton {
+                url: None,
                 label: "Track order".into(),
                 action: BusinessAction::OpenLink,
             }],

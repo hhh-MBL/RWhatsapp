@@ -59,10 +59,7 @@ pub struct ChatMessage {
     /// has no author and no ticks, and renders centred rather than as a bubble.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub system: Option<SystemNotice>,
-    /// A poll this message opens, if it is one. Tallies are not carried:
-    /// votes arrive as separate updates and counting them is a separate
-    /// pass, so what a bubble draws is the question and what can be voted
-    /// on. `None` on every other message.
+    /// Poll creation and any ballots observed while this message is loaded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub poll: Option<PollContent>,
     /// Display-only template, interactive card or business response.
@@ -81,17 +78,60 @@ pub enum Resend<'a> {
 
 /// A poll a message opens: its question and its votable options.
 ///
-/// Tallies are deliberately absent — see [`ChatMessage::poll`]. One entry
+/// One entry
 /// per raw creation option, in raw order: an unnamed option is an empty
 /// placeholder the bubble draws nothing for and the vote refuses, so named
 /// choices keep the indexes the ballot resolves..
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PollContent {
+    #[serde(default)]
+    pub ballots: std::collections::BTreeMap<String, (i64, String, Vec<u32>)>,
     pub question: String,
     pub options: Vec<String>,
     /// How many options one vote may select. One on every creation this
     /// client has seen; carried because the protocol allows more.
     pub selectable_count: u32,
+}
+
+impl PollContent {
+    /// Keep empty selections as tombstones so a delayed update cannot restore a withdrawn vote.
+    pub fn apply_ballot(
+        &mut self,
+        voter: String,
+        name: String,
+        selected: Vec<u32>,
+        at: i64,
+    ) -> bool {
+        if self.ballots.get(&voter).is_some_and(|old| old.0 > at)
+            || selected.len() > self.selectable_count as usize
+            || selected
+                .iter()
+                .any(|&i| self.options.get(i as usize).is_none_or(String::is_empty))
+        {
+            return false;
+        }
+        self.ballots.insert(voter, (at, name, selected));
+        true
+    }
+}
+
+#[test]
+fn ballot_changes_replace_earlier_choices() {
+    let mut poll = PollContent {
+        question: "מי בא?".into(),
+        options: vec!["אני".into(), "אני לא".into()],
+        selectable_count: 1,
+        ballots: Default::default(),
+    };
+    for (at, choice) in [(1, 0), (2, 1)] {
+        assert!(poll.apply_ballot("a".into(), "Dana".into(), vec![choice], at));
+    }
+    assert_eq!(poll.ballots.len(), 1);
+    assert_eq!(poll.ballots["a"].2, vec![1]);
+    assert!(poll.apply_ballot("a".into(), "Dana".into(), vec![], 3));
+    assert!(!poll.apply_ballot("a".into(), "Dana".into(), vec![0], 2));
+    assert!(!poll.apply_ballot("a".into(), "Dana".into(), vec![2], 4));
+    assert!(poll.ballots["a"].2.is_empty());
 }
 
 impl ChatMessage {
@@ -363,6 +403,7 @@ mod tests {
         let mut message =
             ChatMessage::new_incoming("m".into(), "a@s.whatsapp.net".into(), String::new());
         message.poll = Some(PollContent {
+            ballots: Default::default(),
             question: "Onde jantamos?".into(),
             options: vec!["Centro".into(), "Praia".into()],
             selectable_count: 1,

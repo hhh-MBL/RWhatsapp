@@ -342,6 +342,7 @@ impl WhatsAppClient {
         poll_id: String,
         selected_option_indices: Vec<u32>,
     ) -> Task<Result<(), String>> {
+        let ui = self.ui_sender.clone();
         let session = self.session.clone();
         self.exec.spawn(async move {
             let chat: Jid = chat_jid
@@ -379,16 +380,17 @@ impl WhatsAppClient {
             // poll's creator is us, not the default JID hydrated from that
             // empty column; encryption and the vote key both need our real
             // identity in the chat's addressing namespace.
-            let creator = if stored.from_me && !chat.is_group() {
-                if chat.is_lid() {
-                    live.client.lid().or_else(|| live.client.pn())
+            let creator =
+                if stored.from_me && (!chat.is_group() || stored.sender_jid.user.is_empty()) {
+                    if chat.is_lid() || chat.is_group() {
+                        live.client.lid().or_else(|| live.client.pn())
+                    } else {
+                        live.client.pn()
+                    }
+                    .ok_or_else(|| "account JID unavailable for poll vote".to_string())?
                 } else {
-                    live.client.pn()
-                }
-                .ok_or_else(|| "account JID unavailable for poll vote".to_string())?
-            } else {
-                stored.sender_jid.clone()
-            };
+                    stored.sender_jid.clone()
+                };
             let secret = base
                 .message_context_info
                 .as_option()
@@ -408,6 +410,17 @@ impl WhatsAppClient {
                 .vote_raw(&chat, &poll_id, &creator, &secret, &names)
                 .await
                 .map_err(|e| e.to_string())?;
+            let _ = ui.send(oxidezap_core::UiEvent::PollBallot {
+                chat_jid,
+                message_id: poll_id,
+                voter: "self".into(),
+                name: "You".into(),
+                selected: selected_option_indices,
+                at: std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_millis() as i64,
+            });
             if let Err(error) = live
                 .chat_store
                 .record_operation(&chat, result.message_id.as_str())

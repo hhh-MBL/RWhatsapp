@@ -924,6 +924,7 @@ fn business_cli_summary_includes_labels_without_response_payloads() {
         body: "Ready".into(),
         footer: "Example shop".into(),
         buttons: vec![BusinessButton {
+            url: None,
             label: "Track order".into(),
             action: BusinessAction::OpenLink,
         }],

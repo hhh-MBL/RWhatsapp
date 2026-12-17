@@ -1,4 +1,4 @@
-//! Display-only choices: rendering never performs a business action.
+//! Business choices with reviewed replies and web links.
 use crate::components::rich_text_selection::{MessageSelection, MessageTextSegment};
 use crate::components::{BubbleText, render_message_segment};
 use crate::theme::ActiveProductTheme as _;
@@ -155,6 +155,7 @@ pub(super) fn render_choices(
                 .cloned()
                 .unwrap_or_else(|| format!("business-choice-{ix}").into());
             let selector = id.clone();
+            let url = button.web_url();
             let reply = button.action == oxidezap_core::BusinessAction::Reply;
             let (entity, jid, message_id, label) = (
                 entity.clone(),
@@ -178,14 +179,18 @@ pub(super) fn render_choices(
                 )
                 .bg(surface)
                 .hover(move |s| s.bg(hover_bg))
-                .disabled(!reply)
+                .disabled(!reply && url.is_none())
                 .tooltip(if reply {
-                    "Review text reply"
+                    "Review text reply".to_owned()
+                } else if let Some(target) = &url {
+                    target.clone()
                 } else {
-                    button.action.unavailable_reason()
+                    button.action.unavailable_reason().to_owned()
                 })
                 .on_click(move |_, w, cx| {
-                    if reply {
+                    if let Some(target) = &url {
+                        cx.open_url(target);
+                    } else if reply {
                         entity.update(cx, |a, cx| {
                             a.review_reply(&jid, &message_id, label.clone(), w, cx)
                         });

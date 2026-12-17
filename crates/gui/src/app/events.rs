@@ -390,6 +390,29 @@ impl WhatsAppApp {
                 self.handle_receipt_received(chat_jid, message_ids, receipt_type, cx);
                 cx.notify();
             }
+            UiEvent::PollBallot {
+                chat_jid,
+                message_id,
+                voter,
+                name,
+                selected,
+                at,
+            } => {
+                let mine = voter == "self";
+                if self
+                    .find_chat_mut(&chat_jid)
+                    .and_then(|c| c.messages.iter_mut().find(|m| m.id == message_id))
+                    .and_then(|m| m.poll.as_mut())
+                    .is_some_and(|poll| poll.apply_ballot(voter, name, selected, at))
+                {
+                    if mine {
+                        self.attempted_poll_votes
+                            .remove(&(chat_jid.clone(), message_id));
+                    }
+                    self.invalidate_message_cache(&chat_jid, cx);
+                    cx.notify();
+                }
+            }
             UiEvent::ReactionReceived {
                 chat_jid,
                 message_id,

@@ -1,4 +1,4 @@
-//! Display-only business content. No response IDs, flow JSON, or executable actions.
+//! Display labels and optional web destinations for business messages.
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,6 +24,8 @@ pub enum BusinessKind {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BusinessButton {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
     pub label: String,
     pub action: BusinessAction,
 }
@@ -36,6 +38,24 @@ pub enum BusinessAction {
     Call,
     NativeFlow,
     Unsupported,
+}
+
+impl BusinessButton {
+    pub fn web_url(&self) -> Option<String> {
+        let raw = self.url.as_deref()?;
+        if self.action != BusinessAction::OpenLink
+            || raw.len() > 16384
+            || raw.chars().any(char::is_control)
+        {
+            return None;
+        }
+        let url = url::Url::parse(raw).ok()?;
+        (matches!(url.scheme(), "https" | "http")
+            && url.has_host()
+            && url.username().is_empty()
+            && url.password().is_none())
+        .then(|| url.to_string())
+    }
 }
 
 impl BusinessAction {
@@ -80,6 +100,7 @@ mod tests {
             body: "Ready".into(),
             footer: "Example shop".into(),
             buttons: vec![BusinessButton {
+                url: None,
                 label: "Thanks".into(),
                 action: BusinessAction::Reply,
             }],
@@ -115,6 +136,7 @@ mod tests {
             body: "original body".into(),
             footer: "original footer".into(),
             buttons: vec![BusinessButton {
+                url: None,
                 label: "original choice".into(),
                 action: BusinessAction::Reply,
             }],

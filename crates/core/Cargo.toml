@@ -16,6 +16,7 @@ default = []
 fixtures = []
 
 [dependencies]
+url = "2.5"
 async-trait = { workspace = true }
 
 # Only for the call-state transitions, which refuse a second offer and say so.

@@ -455,6 +455,7 @@ fn class_of(event: &UiEvent) -> Class {
         UiEvent::MessageReceived { .. }
         | UiEvent::HistoryLoaded { .. }
         | UiEvent::ReceiptReceived { .. }
+        | UiEvent::PollBallot { .. }
         | UiEvent::ReactionReceived { .. } => Class::Recoverable,
         UiEvent::ChatPresence { .. } | UiEvent::PresenceUpdated { .. } => Class::Ephemeral,
         // A batch of resolved pictures is control, not data. It is bounded by
@@ -680,6 +681,20 @@ fn event_strings(event: &UiEvent) -> usize {
             string_bytes(chat_jid)
                 + message_ids.capacity() * std::mem::size_of::<String>()
                 + message_ids.iter().map(|id| id.capacity()).sum::<usize>()
+        }
+        UiEvent::PollBallot {
+            chat_jid,
+            message_id,
+            voter,
+            name,
+            selected,
+            ..
+        } => {
+            string_bytes(chat_jid)
+                + string_bytes(message_id)
+                + string_bytes(voter)
+                + string_bytes(name)
+                + selected.capacity() * 4
         }
         UiEvent::ReactionReceived {
             chat_jid,
@@ -1133,6 +1148,7 @@ mod tests {
                 "buttons" => {
                     business.buttons = (0..8)
                         .map(|_| BusinessButton {
+                            url: None,
                             label: "c".repeat(512),
                             action: BusinessAction::Reply,
                         })

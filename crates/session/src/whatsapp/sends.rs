@@ -8,7 +8,7 @@
 //! and what comes back — rather than a bubble rename — is the id the server
 //! assigned, which is what a script keys on.
 
-use whatsapp_rust::wacore_binary::jid::Jid;
+use whatsapp_rust::wacore_binary::jid::{Jid, JidExt as _};
 use whatsapp_rust::waproto::whatsapp as wa;
 
 use super::WhatsAppClient;
@@ -17,6 +17,27 @@ use crate::exec::Task;
 
 /// The server-assigned id and the send's timestamp, for a script to key on.
 pub type SentReceipt = (String, i64);
+
+fn mentions_everyone(text: &str) -> bool {
+    text.split_whitespace().any(|w| {
+        w.trim_end_matches(['.', ',', '!', '?', ':'])
+            .eq_ignore_ascii_case("@all")
+    })
+}
+
+#[test]
+fn everyone_is_a_whole_token() {
+    assert!(mentions_everyone("שלום @all!"));
+    assert!(mentions_everyone("@ALL"));
+    for text in [
+        "a@all.com",
+        "@allen",
+        "https://example.org/@all",
+        "@all@example.org",
+    ] {
+        assert!(!mentions_everyone(text));
+    }
+}
 
 impl WhatsAppClient {
     /// Send text, optionally as a reply and mentioning peers.
@@ -52,8 +73,24 @@ impl WhatsAppClient {
                 Some(id) => Some(quoted_for_reply(&live.chat_store, &chat, &id).await?),
                 None => None,
             };
-            let mentioned: Vec<String> =
+            let mut mentioned: Vec<String> =
                 mentions.into_iter().filter(|jid| !jid.is_empty()).collect();
+            if chat.is_group() && mentions_everyone(&text) {
+                let roster = live
+                    .client
+                    .groups()
+                    .routing_info(&chat)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                let mine = super::history::own_jids(&live.client);
+                let mut seen: std::collections::HashSet<_> = mentioned.iter().cloned().collect();
+                for p in &roster.participants {
+                    let jid = p.to_non_ad_string();
+                    if !mine.contains(&jid) && seen.insert(jid.clone()) {
+                        mentioned.push(jid);
+                    }
+                }
+            }
             let message = if quoted.is_some() || !mentioned.is_empty() {
                 let mut context = quoted.as_ref().map(quote_context).unwrap_or_default();
                 if !mentioned.is_empty() {

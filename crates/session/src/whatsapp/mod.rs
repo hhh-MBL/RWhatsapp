@@ -2315,7 +2315,9 @@ impl WhatsAppClient {
                         .r#type
                         .is_some_and(|t| format!("{t:?}").to_ascii_lowercase().contains("unpin"));
                     #[cfg(not(target_family = "wasm"))]
-                    if let Some(base) = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from) {
+                    if let Some(base) =
+                        std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from)
+                    {
                         let path = base.join("RWhatsapp").join("pinned-messages.json");
                         let mut map: std::collections::HashMap<String, serde_json::Value> =
                             std::fs::read_to_string(&path)
@@ -2353,6 +2355,95 @@ impl WhatsAppClient {
             return;
         }
 
+        if let Some(update) = base_msg.poll_update_message.as_option() {
+            let chat = &info.source.chat;
+            if let Some(id) = update
+                .poll_creation_message_key
+                .as_option()
+                .and_then(|k| k.id.as_deref())
+                && let Some(vote) = update.vote.as_option()
+                && let Some(store) = names.chat_store()
+                && let Ok(Some(row)) = store.message(chat, id).await
+                && let Some(proto) = row.message.as_deref()
+                && let Some(poll) = convert::poll_of(oxidezap_chat_store::normalized_message(proto))
+            {
+                let creator = if row.from_me && (!chat.is_group() || row.sender_jid.user.is_empty())
+                {
+                    if chat.is_lid() || chat.is_group() {
+                        client.lid().or_else(|| client.pn())
+                    } else {
+                        client.pn()
+                    }
+                } else {
+                    Some(row.sender_jid.clone())
+                };
+                let Some(creator) = creator else { return };
+                let secret = match oxidezap_chat_store::normalized_message(proto)
+                    .message_context_info
+                    .as_option()
+                    .and_then(|ctx| ctx.message_secret.clone())
+                {
+                    Some(s) => s,
+                    None => match store.poll_secret(chat, &creator, id).await {
+                        Ok(Some(s)) => s,
+                        _ => return,
+                    },
+                };
+                let ciphertext = whatsapp_rust::PollVoteCiphertext {
+                    enc_payload: vote.enc_payload.as_deref().unwrap_or_default(),
+                    enc_iv: vote.enc_iv.as_deref().unwrap_or_default(),
+                };
+                if let Ok(hashes) = client
+                    .polls()
+                    .decrypt_vote_raw(ciphertext, &secret, id, &creator, &info.source.sender)
+                    .await
+                {
+                    let selected: Vec<u32> = poll
+                        .options
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, option)| {
+                            hashes
+                                .iter()
+                                .any(|h| h.as_slice() == wacore::poll::compute_option_hash(option))
+                        })
+                        .map(|(i, _)| i as u32)
+                        .collect();
+                    if selected.len() != hashes.len()
+                        || selected.len() > poll.selectable_count as usize
+                    {
+                        return;
+                    }
+                    let voter = if info.source.is_from_me {
+                        "self".to_owned()
+                    } else {
+                        names
+                            .identity(client, &info.source.sender)
+                            .await
+                            .canonical_jid
+                            .clone()
+                    };
+                    let name = if info.source.is_from_me {
+                        "You".into()
+                    } else if info.push_name.trim().is_empty() {
+                        info.source.sender.user.to_string()
+                    } else {
+                        info.push_name.to_string()
+                    };
+                    let _ = ui_tx.send(UiEvent::PollBallot {
+                        chat_jid: chat.to_non_ad_string(),
+                        message_id: id.to_string(),
+                        voter,
+                        name,
+                        selected,
+                        at: update
+                            .sender_timestamp_ms
+                            .unwrap_or(info.timestamp.as_millis() as i64),
+                    });
+                }
+            }
+            return;
+        }
         // Check if this is a reaction message
         if let Some(reaction) = base_msg.reaction_message.as_option() {
             if let Some(key) = reaction.key.as_option()
