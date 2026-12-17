@@ -1935,7 +1935,6 @@ impl WhatsAppApp {
     #[cfg(all(target_os = "windows", not(test)))]
     fn schedule_startup_update_check(&self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
-            smol::Timer::after(std::time::Duration::from_secs(2)).await;
             loop {
                 let keep_going = this
                     .update(cx, |app, cx| {
@@ -1963,8 +1962,10 @@ impl WhatsAppApp {
         ) {
             return;
         }
-        self.update_state = UpdateState::Checking;
-        cx.notify();
+        if !matches!(self.update_state, UpdateState::Available { .. }) {
+            self.update_state = UpdateState::Checking;
+            cx.notify();
+        }
 
         let repo = updater::configured_repo();
         cx.spawn(async move |this, cx| {

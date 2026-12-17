@@ -124,19 +124,16 @@ pub fn check_latest_release(repo: &str) -> Result<Option<ReleaseInfo>, String> {
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
     let url = format!("https://github.com/{repo}/releases/latest");
-    let script = format!(
-        "$ProgressPreference='SilentlyContinue'; \
-         [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; \
-         $req=[Net.HttpWebRequest]::Create('{url}'); \
-         $req.Method='HEAD'; \
-         $req.AllowAutoRedirect=$false; \
-         $req.UserAgent='rwhatsapp-updater'; \
-         $req.Timeout=8000; \
-         try {{ $resp=$req.GetResponse(); $loc=$resp.Headers['Location']; $resp.Close(); [Console]::Out.Write($loc) }} \
-         catch [Net.WebException] {{ if ($_.Exception.Response) {{ $loc=$_.Exception.Response.Headers['Location']; $_.Exception.Response.Close(); [Console]::Out.Write($loc) }} else {{ throw }} }}"
-    );
-    let output = std::process::Command::new("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+    let output = std::process::Command::new("curl.exe")
+        .args([
+            "-sI",
+            "--ssl-no-revoke",
+            "--max-time",
+            "5",
+            "-A",
+            "rwhatsapp-updater",
+            &url,
+        ])
         .creation_flags(CREATE_NO_WINDOW)
         .output()
         .map_err(|e| format!("failed to launch update check: {e}"))?;
@@ -147,7 +144,16 @@ pub fn check_latest_release(repo: &str) -> Result<Option<ReleaseInfo>, String> {
         return Err(brief.to_owned());
     }
 
-    let location = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    let headers = String::from_utf8_lossy(&output.stdout);
+    let location = headers
+        .lines()
+        .find_map(|line| {
+            let (name, val) = line.split_once(':')?;
+            name.trim()
+                .eq_ignore_ascii_case("location")
+                .then(|| val.trim().to_owned())
+        })
+        .unwrap_or_default();
     let tag = location
         .rsplit("/releases/tag/")
         .next()

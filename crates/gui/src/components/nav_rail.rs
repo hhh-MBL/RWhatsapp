@@ -184,20 +184,33 @@ pub fn render_nav_rail(
                                     .tooltip(update_tooltip.clone())
                                     .accessibility_label(update_tooltip)
                                     .cursor_pointer()
-                                    .child(
+                                    .child(if let Some(pct) = download_pct {
+                                        let glyph = metrics.toolbar_glyph();
+                                        div()
+                                            .relative()
+                                            .size(glyph)
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .child(render_progress_ring(glyph, pct, update_color))
+                                            .child(
+                                                Icon::new(gpui_component::IconName::ArrowUp)
+                                                    .size(glyph * 0.56)
+                                                    .text_color(update_color),
+                                            )
+                                            .into_any_element()
+                                    } else {
                                         Icon::new(crate::components::ProductIcon::ArrowUpCircle)
                                             .size(metrics.toolbar_glyph())
-                                            .text_color(update_color),
-                                    )
+                                            .text_color(update_color)
+                                            .into_any_element()
+                                    })
                                     .on_click(move |_, _window, cx| {
                                         update_entity.update(cx, |app, cx| {
                                             app.trigger_update_action(cx);
                                         });
                                     }),
                             )
-                            .when_some(download_pct, |el, pct| {
-                                el.child(render_progress_ring(target, pct, update_color))
-                            })
                             .when(show_update_dot, |el| {
                                 el.child(
                                     div()
@@ -400,7 +413,7 @@ fn render_progress_ring(
         move |bounds, _, window, _| {
             let cx = bounds.origin.x + bounds.size.width / 2.0;
             let cy = bounds.origin.y + bounds.size.height / 2.0;
-            let r = (bounds.size.width.min(bounds.size.height) / 2.0) - gpui::px(2.5);
+            let r = (bounds.size.width.min(bounds.size.height) / 2.0) - gpui::px(1.5);
             if r <= gpui::px(1.0) {
                 return;
             }
