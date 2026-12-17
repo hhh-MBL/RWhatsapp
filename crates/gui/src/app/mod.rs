@@ -4841,7 +4841,7 @@ fn receipt_status(receipt_type: ReceiptType) -> Option<MessageStatus> {
         ReceiptType::Sent => Some(MessageStatus::Sent),
         ReceiptType::Delivered => Some(MessageStatus::Delivered),
         // Played is Read plus "and listened to it"; the ticks are the same.
-        ReceiptType::Read | ReceiptType::ReadSelf => Some(MessageStatus::Read),
+        ReceiptType::Read => Some(MessageStatus::Read),
         ReceiptType::Played | ReceiptType::PlayedSelf => Some(MessageStatus::Played),
         // Retries, errors and sender echoes say nothing about delivery.
         _ => None,
