@@ -653,13 +653,17 @@ pub fn render_message_bubble(
                     // Sending again is a command, not a surface: a styled div
                     // has no keyboard activation, so a failed message would
                     // only be recoverable with a pointer.
+                    let danger = cx.theme().danger;
                     el.child(
                         div().mt(metrics.space_xs()).child(
                             Button::new(ids.retry.clone())
                                 .label(crate::tr!(NotSentRetry))
                                 .ghost()
-                                .danger()
                                 .xsmall()
+                                .rounded_full()
+                                .bg(danger.opacity(0.16))
+                                .text_color(danger)
+                                .hover(move |s| s.bg(danger.opacity(0.26)))
                                 .tooltip(crate::tr!(SendThisMessageAgain))
                                 .cursor_pointer()
                                 .on_click(move |_, window, cx| {
