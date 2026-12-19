@@ -126,18 +126,14 @@ pub fn render_poll(
                                 .h_auto()
                                 .p_0()
                                 .rounded(metrics.radius_sm())
-                                .tooltip(if multiple {
-                                    "Choose answers and review before submitting".to_string()
+                                .tooltip(if confirmed {
+                                    format!("Remove vote for {option}")
                                 } else {
                                     crate::tr!(vote_for, option)
                                 })
-                                .on_click(move |_, window, cx| {
+                                .on_click(move |_, _window, cx| {
                                     vote_entity.update(cx, |app, cx| {
-                                        if multiple {
-                                            app.open_ballot(&vote_chat, &vote_id, index, window, cx);
-                                        } else {
-                                            app.vote_poll(&vote_chat, &vote_id, index, cx);
-                                        }
+                                        app.vote_poll(&vote_chat, &vote_id, index, cx);
                                     });
                                 })
                                 .child(

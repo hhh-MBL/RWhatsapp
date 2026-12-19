@@ -158,6 +158,9 @@ pub(super) fn render_media_content(
             // the box's ratio with intrinsic dimensions after decoding.
             let (display_w, display_h) = (sticker_size, sticker_size);
 
+            let center = |el: gpui::Div, inner: gpui::AnyElement| {
+                el.child(div().w_full().flex().justify_center().child(inner))
+            };
             if media_content.data_is_preview
                 && let Some(format) = still_image_format(&media_content)
                 && let Some(dl) = media_content.downloadable.clone()
@@ -191,7 +194,8 @@ pub(super) fn render_media_content(
                     }),
                 };
                 let preview_id: SharedString = format!("sticker-preview-{}", message_id).into();
-                el.child(
+                center(
+                    el,
                     div()
                         .id(preview_id)
                         .cursor_pointer()
@@ -202,7 +206,8 @@ pub(super) fn render_media_content(
                                 app.download_image(chat_jid.to_string(), msg_id, dl, cx);
                             });
                         })
-                        .child(image),
+                        .child(image)
+                        .into_any_element(),
                 )
             } else {
                 match (sticker_render_kind(&media_content), decoded_image) {
@@ -219,7 +224,7 @@ pub(super) fn render_media_content(
                                 sticker_id,
                                 cached_image,
                             ));
-                        el.child(image)
+                        center(el, image.into_any_element())
                     }
                     (_, cached_image) => {
                         // A sticker must stay a sticker when its WebP payload
@@ -229,50 +234,61 @@ pub(super) fn render_media_content(
                             && let Some(format) = still_image_format(&media_content)
                             && format != gpui::ImageFormat::Webp
                         {
-                            el.child(match cached_image {
-                                Some(cached) => img(cached.source(false))
-                                    .w(px(display_w))
-                                    .h(px(display_h))
+                            center(
+                                el,
+                                match cached_image {
+                                    Some(cached) => img(cached.source(false))
+                                        .w(px(display_w))
+                                        .h(px(display_h))
+                                        .aspect_square()
+                                        .when(cfg!(test), |image| {
+                                            image.debug_selector(|| "sticker-image".into())
+                                        })
+                                        .object_fit(gpui::ObjectFit::Contain)
+                                        .into_any_element(),
+                                    None => render_image_from_bytes(
+                                        media_content.data,
+                                        format,
+                                        display_w,
+                                        display_h,
+                                        cx.product().metrics.radius_lg(),
+                                        false,
+                                    )
                                     .aspect_square()
                                     .when(cfg!(test), |image| {
                                         image.debug_selector(|| "sticker-image".into())
                                     })
-                                    .object_fit(gpui::ObjectFit::Contain)
                                     .into_any_element(),
-                                None => render_image_from_bytes(
-                                    media_content.data,
-                                    format,
+                                },
+                            )
+                        } else if let Some(dl) = media_content.downloadable.clone() {
+                            center(
+                                el,
+                                render_download_placeholder(
+                                    "sticker-dl",
+                                    crate::tr!(StickerTapToDownload),
+                                    chat_jid,
+                                    message_id,
+                                    dl,
+                                    entity,
+                                    is_downloading,
                                     display_w,
                                     display_h,
-                                    cx.product().metrics.radius_lg(),
-                                    false,
+                                    cx,
                                 )
-                                .aspect_square()
-                                .when(cfg!(test), |image| {
-                                    image.debug_selector(|| "sticker-image".into())
-                                })
                                 .into_any_element(),
-                            })
-                        } else if let Some(dl) = media_content.downloadable.clone() {
-                            el.child(render_download_placeholder(
-                                "sticker-dl",
-                                crate::tr!(StickerTapToDownload),
-                                chat_jid,
-                                message_id,
-                                dl,
-                                entity,
-                                is_downloading,
-                                display_w,
-                                display_h,
-                                cx,
-                            ))
+                            )
                         } else {
-                            el.child(render_media_placeholder(
-                                crate::tr!(Sticker),
-                                display_w,
-                                display_h,
-                                cx,
-                            ))
+                            center(
+                                el,
+                                render_media_placeholder(
+                                    crate::tr!(Sticker),
+                                    display_w,
+                                    display_h,
+                                    cx,
+                                )
+                                .into_any_element(),
+                            )
                         }
                     }
                 }

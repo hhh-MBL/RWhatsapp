@@ -269,27 +269,48 @@ impl WhatsAppApp {
             warn!("Cannot vote: this window is offline");
             return;
         }
-        // Read the limit off the poll itself: no local ballot is authoritative.
-        let limit = self
-            .find_chat(chat_jid)
-            .and_then(|chat| chat.messages.iter().find(|m| m.id == message_id))
-            .and_then(|message| message.poll.as_ref())
-            .map_or(1, |poll| poll.selectable_count.max(1));
-        // Without the daemon's current ballot, a second tab cannot know
-        // whether this vote would replace selections made in the first.
-        // Refuse multi-select until authoritative ballots are available.
-        if limit > 1 {
-            warn!("Multiple-choice voting needs synchronized ballots");
-            return;
-        }
+        let next_selection = {
+            let Some(chat) = self.find_chat_mut(chat_jid) else {
+                return;
+            };
+            let Some(message) = chat.messages.iter_mut().find(|m| m.id == message_id) else {
+                return;
+            };
+            let Some(poll) = message.poll.as_mut() else {
+                return;
+            };
+            let limit = poll.selectable_count.max(1) as usize;
+            let mut selected = poll
+                .ballots
+                .get("self")
+                .map(|(_, _, ids)| ids.clone())
+                .unwrap_or_default();
+            if limit == 1 {
+                if selected.as_slice() == [option_index] {
+                    selected.clear();
+                } else {
+                    selected = vec![option_index];
+                }
+            } else if let Some(pos) = selected.iter().position(|&id| id == option_index) {
+                selected.remove(pos);
+            } else if selected.len() < limit {
+                selected.push(option_index);
+                selected.sort_unstable();
+                selected.dedup();
+            } else {
+                return;
+            }
+            let now_ms = wacore::time::now_millis();
+            poll.apply_ballot("self".to_string(), "You".to_string(), selected.clone(), now_ms);
+            selected
+        };
         if let Some(client) = self.client.as_ref() {
-            client.vote_poll(chat_jid, message_id, vec![option_index]);
-            self.attempted_poll_votes
-                .insert((chat_jid.to_string(), message_id.to_string()), option_index);
-            self.invalidate_message_cache(chat_jid, cx);
-            cx.notify();
-            debug!("poll vote requested for {message_id}; no confirmation on legacy IPC");
+            client.vote_poll(chat_jid, message_id, next_selection);
         }
+        self.attempted_poll_votes
+            .insert((chat_jid.to_string(), message_id.to_string()), option_index);
+        self.invalidate_message_cache(chat_jid, cx);
+        cx.notify();
     }
 
     /// An attempt, not a confirmed selection. The bubble labels it as such.
