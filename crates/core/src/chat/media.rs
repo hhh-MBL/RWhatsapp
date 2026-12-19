@@ -239,6 +239,9 @@ pub struct MediaContent {
     /// Whether this video is a circular video note (`ptv_message`).
     #[serde(default, skip_serializing_if = "is_false")]
     pub is_video_note: bool,
+    /// Whether this media arrived inside a view-once wrapper or with `view_once = true`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub is_view_once: bool,
     /// Duration in seconds (for audio/video)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration_secs: Option<u32>,
@@ -284,6 +287,7 @@ impl MediaContent {
             downloadable: None,
             is_animated: false,
             is_video_note: false,
+            is_view_once: false,
             duration_secs: None,
             data_is_preview: false,
             waveform: None,

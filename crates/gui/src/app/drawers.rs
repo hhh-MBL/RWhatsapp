@@ -717,6 +717,7 @@ impl WhatsAppApp {
                     preview_downloadable: None,
                     is_animated: false,
                     is_video_note: false,
+                    is_view_once: false,
                 });
                 let msg_id = msg.id.clone();
                 let video_data =

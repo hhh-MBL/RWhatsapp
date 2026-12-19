@@ -85,6 +85,8 @@ pub enum Action {
     /// means the session took it, and a vote it cannot cast (unknown poll,
     /// bad index, missing secret) is a log line rather than a state change.
     VotePoll(oxidezap_ipc::VotePoll),
+    /// Experimental: ask the primary phone via PDO to resend a placeholder message.
+    RequestPlaceholderResend(oxidezap_ipc::RequestPlaceholderResend),
     /// Fetch media and answer on `answer_to` rather than through the command's
     /// own reply, which resolves in microseconds while this takes seconds.
     Download {

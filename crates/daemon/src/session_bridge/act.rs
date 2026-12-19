@@ -1862,6 +1862,44 @@ impl Bridge {
                 );
                 CommandOutcome::Accepted
             }
+            Action::RequestPlaceholderResend(oxidezap_ipc::RequestPlaceholderResend {
+                chat_jid,
+                message_id,
+            }) => {
+                let Some(permit) = self.permit() else {
+                    return too_busy();
+                };
+                let task =
+                    client.request_placeholder_resend(chat_jid.clone(), message_id.clone());
+                hold(
+                    permit,
+                    [oxidezap_session::spawn(async move {
+                        match task.await {
+                            Ok(Ok(Some(req_id))) => {
+                                log::info!(
+                                    "experimental placeholder resend sent for {message_id} (req {req_id})"
+                                );
+                            }
+                            Ok(Ok(None)) => {
+                                log::info!(
+                                    "experimental placeholder resend already pending for {message_id}"
+                                );
+                            }
+                            Ok(Err(detail)) => {
+                                log::warn!(
+                                    "experimental placeholder resend for {message_id} failed: {detail}"
+                                );
+                            }
+                            Err(_) => {
+                                log::warn!(
+                                    "experimental placeholder resend for {message_id} cancelled"
+                                );
+                            }
+                        }
+                    })],
+                );
+                CommandOutcome::Accepted
+            }
             // The daemon mirrors what the caller just did to its own call
             // state, because a call placed here is not an event anybody could
             // replay: `OutgoingCallStarted` only renames one that already

@@ -384,6 +384,9 @@ mod tests {
                         poll_voter_avatars: Default::default(),
                         sender_avatar_key: None,
                         media_cache: None,
+                        experimental_view_once: false,
+                        view_once_revealed: false,
+                        view_once_resend_requested: false,
                     };
                     render_message_bubble(props, self.app.clone(), layout, cx)
                 }))

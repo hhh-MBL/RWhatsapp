@@ -955,6 +955,13 @@ pub struct VotePoll {
     pub selected_option_indices: Vec<u32>,
 }
 
+/// Experimental PDO placeholder resend request for a view-once or unavailable message.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RequestPlaceholderResend {
+    pub chat_jid: String,
+    pub message_id: String,
+}
+
 /// One page of a chat's messages. See [`ClientRequest::LoadMessages`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LoadMessages {
@@ -1181,6 +1188,10 @@ pub enum ClientRequest {
     /// from the stored creation message, so a vote on a poll this device
     /// never saw is refused rather than guessed.
     VotePoll(VotePoll),
+    /// Experimental: ask the primary phone to resend an unavailable/view-once
+    /// message placeholder through PDO (`PLACEHOLDER_MESSAGE_RESEND`).
+    /// Usually refused by WhatsApp for view-once media.
+    RequestPlaceholderResend(RequestPlaceholderResend),
     /// One page of a chat's messages, older than `before`.
     ///
     /// Answered with [`DaemonMessage::Messages`] under the request's id. This

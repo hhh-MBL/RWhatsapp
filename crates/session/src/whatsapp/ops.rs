@@ -433,6 +433,65 @@ impl WhatsAppClient {
         })
     }
 
+    /// Experimental: ask the paired primary phone via PDO (`PLACEHOLDER_MESSAGE_RESEND`)
+    /// to resend an unavailable or view-once placeholder message.
+    ///
+    /// WhatsApp's primary phone typically refuses resending view-once messages to
+    /// linked companions, so callers should treat success as "request sent", not
+    /// "payload guaranteed".
+    pub fn request_placeholder_resend(
+        &self,
+        chat_jid: String,
+        message_id: String,
+    ) -> Task<Result<Option<String>, String>> {
+        let session = self.session.clone();
+        self.exec.spawn(async move {
+            let chat: Jid = chat_jid
+                .parse()
+                .map_err(|_| "not a chat address".to_string())?;
+            let Some(live) = session.lock().await.clone() else {
+                return Err("no session yet".to_string());
+            };
+            let stored = live
+                .chat_store
+                .message(&chat, &message_id)
+                .await
+                .map_err(|e| format!("database query failed: {e}"))?
+                .ok_or_else(|| "placeholder message not found".to_string())?;
+            let sender = if stored.from_me {
+                if chat.is_lid() || chat.is_group() {
+                    live.client.lid().or_else(|| live.client.pn())
+                } else {
+                    live.client.pn()
+                }
+                .unwrap_or_else(|| stored.sender_jid.clone())
+            } else if !stored.sender_jid.user.is_empty() {
+                stored.sender_jid.clone()
+            } else {
+                chat.clone()
+            };
+            let info = std::sync::Arc::new(whatsapp_rust::wacore::types::message::MessageInfo {
+                id: stored.id.into(),
+                source: whatsapp_rust::wacore::types::message::MessageSource {
+                    is_group: chat.is_group(),
+                    is_from_me: stored.from_me,
+                    chat,
+                    sender,
+                    ..Default::default()
+                },
+                timestamp: whatsapp_rust::wacore::time::Timestamp::from_secs(
+                    stored.timestamp.timestamp(),
+                )
+                .unwrap_or_default(),
+                ..Default::default()
+            });
+            live.client
+                .retry_pdo_placeholder_resend_request(&info)
+                .await
+                .map_err(|e| e.to_string())
+        })
+    }
+
     /// Polls as their creation messages describe them, newest first.
     pub fn list_polls(
         &self,

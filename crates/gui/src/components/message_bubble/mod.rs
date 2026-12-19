@@ -111,6 +111,12 @@ pub struct BubbleProps {
     pub sender_avatar_key: Option<String>,
     /// Shared media cache for rendering sender avatars.
     pub media_cache: Option<Arc<dyn crate::session::MediaCache>>,
+    /// Whether Settings → Advanced enables experimental desktop view-once opening.
+    pub experimental_view_once: bool,
+    /// Whether this view-once media message was explicitly revealed in this session.
+    pub view_once_revealed: bool,
+    /// Whether an experimental PDO resend was already requested for this stub.
+    pub view_once_resend_requested: bool,
 }
 
 /// How far into the voice note the player is.
@@ -226,7 +232,13 @@ pub fn render_message_bubble(
         && message.poll.is_none()
         && message.quoted.is_none();
     let failed = message.is_failed();
-    let is_frameless = (is_standalone_sticker || is_standalone_video_note) && !failed;
+    let is_sealed_view_once = message
+        .media
+        .as_ref()
+        .is_some_and(|m| m.is_view_once && !props.view_once_revealed);
+    let is_frameless = (is_standalone_sticker || is_standalone_video_note)
+        && !failed
+        && !is_sealed_view_once;
     let is_overlay_meta = message.media.as_ref().is_some_and(|m| {
         matches!(
             m.media_type,
@@ -234,17 +246,19 @@ pub fn render_message_bubble(
                 | oxidezap_core::MediaType::Video
                 | oxidezap_core::MediaType::Sticker
         )
-    }) && content.is_empty()
+    }) && !is_sealed_view_once
+        && content.is_empty()
         && message.poll.is_none()
         && message.quoted.is_none();
     let photo_width = message
         .media
         .as_ref()
         .filter(|m| {
-            matches!(
-                m.media_type,
-                oxidezap_core::MediaType::Image | oxidezap_core::MediaType::Video
-            )
+            !(m.is_view_once && !props.view_once_revealed)
+                && matches!(
+                    m.media_type,
+                    oxidezap_core::MediaType::Image | oxidezap_core::MediaType::Video
+                )
         })
         .map(|m| {
             if m.is_video_note {
@@ -579,7 +593,18 @@ pub fn render_message_bubble(
                                         .filter(|_| {
                                             message.media.is_none() && message.poll.is_none()
                                         })
-                                        .map(|card| render_special_card(card, metrics, cx)),
+                                        .map(|card| {
+                                            render_special_card(
+                                                card,
+                                                props.chat_jid.clone(),
+                                                message_id.clone(),
+                                                props.experimental_view_once,
+                                                props.view_once_resend_requested,
+                                                entity.clone(),
+                                                metrics,
+                                                cx,
+                                            )
+                                        }),
                                 )
                                 .children(
                                     message
@@ -613,6 +638,8 @@ pub fn render_message_bubble(
                                             saved_document_path: props.saved_document_path.clone(),
                                             max_media_size: layout.max_media_size(),
                                             sticker_size: layout.sticker_size(),
+                                            experimental_view_once: props.experimental_view_once,
+                                            view_once_revealed: props.view_once_revealed,
                                         },
                                         cx,
                                     )
@@ -1050,10 +1077,16 @@ fn render_meta(
 
 fn render_special_card(
     card: &oxidezap_core::MessageCard,
+    chat_jid: SharedString,
+    message_id: String,
+    experimental_view_once: bool,
+    view_once_resend_requested: bool,
+    entity: Entity<WhatsAppApp>,
     metrics: Metrics,
     cx: &App,
 ) -> impl IntoElement + use<> {
     use oxidezap_core::MessageCardKind;
+    let is_view_once = card.kind == MessageCardKind::ViewOnce;
     let icon = match card.kind {
         MessageCardKind::Contact => Icon::new(ProductIcon::AddPerson),
         MessageCardKind::Location => Icon::new(gpui_component::IconName::Globe),
@@ -1061,50 +1094,99 @@ fn render_special_card(
         MessageCardKind::GroupInvite => Icon::new(ProductIcon::Users),
         MessageCardKind::ViewOnce => Icon::new(ProductIcon::Lock),
     };
-    h_flex()
+    let subtitle = if is_view_once && experimental_view_once {
+        if view_once_resend_requested {
+            Some("Asked phone · WhatsApp usually blocks view-once resend".to_string())
+        } else {
+            Some("Withheld by server · try experimental resend".to_string())
+        }
+    } else {
+        card.subtitle.clone()
+    };
+    v_flex()
         .w_full()
         .min_w_0()
-        .items_center()
-        .gap(metrics.space_md())
+        .gap(metrics.space_sm())
         .p(metrics.space_md())
         .rounded(metrics.radius_md())
         .bg(cx.theme().secondary.opacity(0.65))
         .border_1()
         .border_color(cx.theme().border.opacity(0.6))
         .child(
-            div()
-                .flex_shrink_0()
-                .size(gpui::px(36.0))
-                .rounded_full()
-                .bg(cx.theme().primary.opacity(0.18))
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(icon.size(metrics.icon()).text_color(cx.theme().primary)),
-        )
-        .child(
-            v_flex()
-                .flex_1()
+            h_flex()
+                .w_full()
                 .min_w_0()
-                .gap(gpui::px(2.0))
+                .items_center()
+                .gap(metrics.space_md())
                 .child(
                     div()
-                        .text_size(metrics.text_body())
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .text_color(cx.theme().foreground)
-                        .truncate()
-                        .child(SharedString::from(card.title.clone())),
+                        .flex_shrink_0()
+                        .size(gpui::px(36.0))
+                        .rounded_full()
+                        .bg(cx.theme().primary.opacity(0.18))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(if is_view_once {
+                            div()
+                                .text_size(metrics.text_body())
+                                .font_weight(gpui::FontWeight::BOLD)
+                                .text_color(cx.theme().primary)
+                                .child("1")
+                                .into_any_element()
+                        } else {
+                            icon.size(metrics.icon())
+                                .text_color(cx.theme().primary)
+                                .into_any_element()
+                        }),
                 )
-                .when_some(card.subtitle.as_ref(), |el, sub| {
-                    el.child(
-                        div()
-                            .text_size(metrics.text_small())
-                            .text_color(cx.theme().muted_foreground)
-                            .truncate()
-                            .child(SharedString::from(sub.clone())),
-                    )
-                }),
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(gpui::px(2.0))
+                        .child(
+                            div()
+                                .text_size(metrics.text_body())
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(cx.theme().foreground)
+                                .truncate()
+                                .child(SharedString::from(card.title.clone())),
+                        )
+                        .when_some(subtitle, |el, sub| {
+                            el.child(
+                                div()
+                                    .text_size(metrics.text_small())
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(SharedString::from(sub)),
+                            )
+                        }),
+                ),
         )
+        .when(is_view_once && experimental_view_once, |el| {
+            let btn_id = SharedString::from(format!("vo-resend-{message_id}"));
+            let label = if view_once_resend_requested {
+                "Retry phone resend (exp.)"
+            } else {
+                "Try phone resend (exp.)"
+            };
+            el.child(
+                h_flex().w_full().justify_end().child(
+                    Button::new(btn_id)
+                        .label(label)
+                        .outline()
+                        .xsmall()
+                        .cursor_pointer()
+                        .on_click(move |_, _, cx| {
+                            let chat = chat_jid.to_string();
+                            let msg_id = message_id.clone();
+                            entity.update(cx, |app, cx| {
+                                app.request_view_once_resend(chat, msg_id, cx);
+                            });
+                        }),
+                ),
+            )
+        })
 }
 
 fn render_link_preview(

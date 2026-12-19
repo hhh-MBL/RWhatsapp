@@ -61,8 +61,8 @@ pub use protocol::{
     ConnectionState, DaemonEvent, DaemonMessage, Download, EditMessage, EnsureAvatars,
     GroupMembers, InstallPlugin, LoadChats, LoadMessages, MAX_FORWARD_MESSAGES, MarkAudioPlayed,
     MarkRead, MarkStatusWatched, MessagePreview, PageCursor, PairingCode, ProtocolError,
-    PublishStatusMedia, Request, RequestId, RevokeMessage, SendAudio, SendMedia, SendReaction,
-    SendText, StateSnapshot, StateVersion, Typing, VotePoll,
+    PublishStatusMedia, Request, RequestId, RequestPlaceholderResend, RevokeMessage, SendAudio,
+    SendMedia, SendReaction, SendText, StateSnapshot, StateVersion, Typing, VotePoll,
 };
 pub use transport::{
     ACCOUNT_STAGED_INFIX, DEFAULT_WEB_PORT, MAX_STAGED_BYTES, PROTOCOL_VERSION, STAGED_PREFIX,

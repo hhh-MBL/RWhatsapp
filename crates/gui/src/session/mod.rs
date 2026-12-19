@@ -97,8 +97,9 @@ use oxidezap_ipc::{CallAction, ClientRequest, Link, PageCursor, Request, Request
 // so `Typing` and `Download` read at the call site as what they are: the
 // request's own payload, built here and moved onto the wire unchanged.
 use oxidezap_ipc::{
-    Download, EditMessage, LoadChats, LoadMessages, MarkRead, MarkStatusWatched, RevokeMessage,
-    SendAudio, SendMedia, SendReaction, SendText, Typing, VotePoll,
+    Download, EditMessage, LoadChats, LoadMessages, MarkRead, MarkStatusWatched,
+    RequestPlaceholderResend, RevokeMessage, SendAudio, SendMedia, SendReaction, SendText, Typing,
+    VotePoll,
 };
 use portable_atomic::AtomicU64;
 use tokio::sync::oneshot;
@@ -1605,6 +1606,16 @@ impl SessionHandle {
             poll_id: poll_id.to_string(),
             selected_option_indices,
         }));
+    }
+
+    /// Experimental: ask the primary phone to resend an unavailable/view-once message via PDO.
+    pub fn request_placeholder_resend(&self, chat_jid: &str, message_id: &str) {
+        self.tell(ClientRequest::RequestPlaceholderResend(
+            RequestPlaceholderResend {
+                chat_jid: chat_jid.to_string(),
+                message_id: message_id.to_string(),
+            },
+        ));
     }
 
     /// Ask the daemon to republish the history it holds.

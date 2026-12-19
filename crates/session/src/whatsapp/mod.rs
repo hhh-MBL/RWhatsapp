@@ -2513,7 +2513,7 @@ impl WhatsAppClient {
         }
 
         // Try to extract media content
-        let media_result = media::media_now(base_msg, client, eager).await;
+        let media_result = media::media_now(base_msg, msg, client, eager).await;
 
         // A poll draws its question, not its absence of a body: creations
         // carry neither text nor media, so without this a live poll is a

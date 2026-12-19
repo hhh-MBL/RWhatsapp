@@ -585,6 +585,9 @@ fn render_row(
                 } else {
                     None
                 },
+                experimental_view_once: app.experimental_view_once(),
+                view_once_revealed: app.is_view_once_revealed(message_id),
+                view_once_resend_requested: app.is_view_once_resend_requested(message_id),
             };
 
             render_message_bubble(props, entity.clone(), layout, cx).into_any_element()

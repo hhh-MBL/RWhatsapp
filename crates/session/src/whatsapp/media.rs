@@ -400,6 +400,19 @@ pub(super) fn media_of(msg: &wa::Message, fetched: Option<Vec<u8>>) -> Option<Me
     None
 }
 
+/// Whether a raw or unwrapped message is marked as view-once on the wire.
+pub(super) fn is_view_once_message(raw: &wa::Message) -> bool {
+    use whatsapp_rust::wacore::proto_helpers::MessageExt as _;
+    raw.is_view_once() || oxidezap_chat_store::normalized_message(raw).is_view_once()
+}
+
+/// Tag extracted media with its view-once state when the raw envelope carried it.
+pub(super) fn mark_view_once(media: &mut MediaContent, raw: &wa::Message) {
+    if is_view_once_message(raw) {
+        media.is_view_once = true;
+    }
+}
+
 /// The media on a live message, fetching the bytes when they are worth having
 /// before anybody has asked for them.
 ///
@@ -408,9 +421,12 @@ pub(super) fn media_of(msg: &wa::Message, fetched: Option<Vec<u8>>) -> Option<Me
 /// function is about to describe.
 pub(super) async fn media_now(
     msg: &wa::Message,
+    raw_msg: &wa::Message,
     client: &Arc<Client>,
     eager: bool,
 ) -> Option<MediaContent> {
+    let view_once = is_view_once_message(raw_msg);
+    let eager = eager && !view_once;
     let fetched = if let Some(sticker) = effective_sticker(msg) {
         fetch_now(client, sticker, "sticker", eager, sticker.file_length).await
     } else if let Some(image) = image_of(msg) {
@@ -429,7 +445,10 @@ pub(super) async fn media_now(
         None
     };
 
-    let media = media_of(msg, fetched)?;
+    let mut media = media_of(msg, fetched)?;
+    if view_once {
+        media.is_view_once = true;
+    }
     if let Some(sticker) = effective_sticker(msg) {
         info!(
             "Sticker: mime={}, is_animated={}, is_lottie={}, size={} bytes",
@@ -858,6 +877,39 @@ mod tests {
         let media = media_of(&message, None).expect("lottie sticker");
         assert_eq!(media.media_type, MediaType::Sticker);
         assert_eq!(media.data.as_slice(), [1]);
+    }
+
+    #[test]
+    fn view_once_media_is_marked_from_wrapper_and_flag() {
+        let mut inner = wa::message::ImageMessage::default();
+        inner.jpeg_thumbnail = Some(vec![1, 2, 3]);
+        inner.view_once = Some(true);
+        let mut flagged = wa::Message::default();
+        flagged.image_message = MessageField::some(inner.clone());
+        assert!(is_view_once_message(&flagged));
+        let mut flagged_media = media_of(&flagged, None).expect("flagged image");
+        mark_view_once(&mut flagged_media, &flagged);
+        assert!(flagged_media.is_view_once);
+
+        inner.view_once = None;
+        let mut wrapped_inner = wa::Message::default();
+        wrapped_inner.image_message = MessageField::some(inner.clone());
+        let mut wrapper = wa::message::FutureProofMessage::default();
+        wrapper.message = MessageField::some(wrapped_inner);
+        let mut wrapped = wa::Message::default();
+        wrapped.view_once_message_v2 = MessageField::some(wrapper);
+        assert!(is_view_once_message(&wrapped));
+        let mut wrapped_media =
+            media_of(oxidezap_chat_store::normalized_message(&wrapped), None).expect("wrapped image");
+        mark_view_once(&mut wrapped_media, &wrapped);
+        assert!(wrapped_media.is_view_once);
+
+        let mut plain = wa::Message::default();
+        plain.image_message = MessageField::some(inner);
+        assert!(!is_view_once_message(&plain));
+        let mut plain_media = media_of(&plain, None).expect("plain image");
+        mark_view_once(&mut plain_media, &plain);
+        assert!(!plain_media.is_view_once);
     }
 }
 

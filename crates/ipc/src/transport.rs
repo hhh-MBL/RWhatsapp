@@ -304,7 +304,9 @@ use std::path::PathBuf;
 /// through the second. A v47 daemon refuses both as malformed — the process
 /// holding the link then starts its window as usual, which is the pre-link
 /// behaviour — and a v47 client drops the relayed frame as unparsable.
-pub const PROTOCOL_VERSION: u32 = 48;
+/// 49 adds `ClientRequest::RequestPlaceholderResend` for the experimental
+/// desktop view-once phone-resend probe.
+pub const PROTOCOL_VERSION: u32 = 49;
 
 /// Where the daemon's web bridge listens when nobody says otherwise.
 ///

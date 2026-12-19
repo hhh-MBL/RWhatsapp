@@ -1134,6 +1134,12 @@ pub struct WhatsAppApp {
     /// when jumping to a pinned/quoted message outside the loaded window.
     pending_jump_message: Option<(String, String, u8)>,
     highlighted_message: Option<(String, String)>,
+    /// Opt-in experimental desktop view-once media viewer & PDO resend probe.
+    experimental_view_once: bool,
+    /// View-once media messages explicitly opened on desktop in this session.
+    view_once_revealed: std::collections::HashSet<String>,
+    /// Unavailable view-once placeholders where the user asked the phone to resend.
+    view_once_resend_requested: std::collections::HashSet<String>,
     highlight_generation: u64,
     /// Cache of chat list data to avoid recomputation on every render.
     chat_list_cache: RefCell<Option<ChatListCache>>,
@@ -1827,6 +1833,9 @@ impl WhatsAppApp {
             message_list_cache: RefCell::new(HashMap::new()),
             pending_jump_message: None,
             highlighted_message: None,
+            experimental_view_once: crate::app::settings::load_experimental_view_once(),
+            view_once_revealed: std::collections::HashSet::new(),
+            view_once_resend_requested: std::collections::HashSet::new(),
             highlight_generation: 0,
             chat_list_cache: RefCell::new(None),
             chat_cache_version: std::cell::Cell::new(0),

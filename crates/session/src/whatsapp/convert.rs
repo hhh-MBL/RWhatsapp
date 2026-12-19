@@ -56,11 +56,15 @@ pub(super) fn stored_to_chat_message(stored: oxidezap_chat_store::StoredMessage)
     // The stored proto still carries the media envelope: hydrate thumbnails +
     // download info so historical media renders and stays fetchable, instead
     // of degrading to a [kind] text row until a live redelivery.
-    let base_message = (!stored.revoked)
-        .then_some(stored.message.as_deref())
-        .flatten()
-        .map(oxidezap_chat_store::normalized_message);
-    let media = base_message.and_then(|message| media::media_of(message, None));
+    let raw_message = (!stored.revoked).then_some(stored.message.as_deref()).flatten();
+    let base_message = raw_message.map(oxidezap_chat_store::normalized_message);
+    let media = base_message.and_then(|message| {
+        let mut m = media::media_of(message, None)?;
+        if let Some(raw) = raw_message {
+            media::mark_view_once(&mut m, raw);
+        }
+        Some(m)
+    });
     let mut poll = base_message.and_then(poll_of);
     #[cfg(not(target_family = "wasm"))]
     if let Some(p) = poll.as_mut()

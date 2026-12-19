@@ -11,7 +11,7 @@ use gpui::{
 };
 use gpui_component::ActiveTheme as _;
 use gpui_component::button::{Button, ButtonVariants as _};
-use gpui_component::{Disableable as _, Icon, IconName};
+use gpui_component::{Disableable as _, Icon, IconName, Sizable as _};
 use image::{AnimationDecoder as _, ImageDecoder as _};
 
 use crate::app::WhatsAppApp;
@@ -40,6 +40,8 @@ pub(super) struct MediaProps {
     pub saved_document_path: Option<std::path::PathBuf>,
     pub max_media_size: f32,
     pub sticker_size: f32,
+    pub experimental_view_once: bool,
+    pub view_once_revealed: bool,
 }
 
 pub(super) fn render_media_content(
@@ -64,7 +66,125 @@ pub(super) fn render_media_content(
         saved_document_path,
         max_media_size,
         sticker_size,
+        experimental_view_once,
+        view_once_revealed,
     } = props;
+    if media_content.is_view_once && !view_once_revealed {
+        let kind_label = match media_content.media_type {
+            MediaType::Image => "Photo",
+            MediaType::Video => "Video",
+            MediaType::Audio => "Voice message",
+            MediaType::Sticker => "Sticker",
+            MediaType::Document => "Document",
+        };
+        let sub_label = if experimental_view_once {
+            "View once · Click to open (exp.)"
+        } else {
+            "Open on your phone to view"
+        };
+        let chip_id: SharedString = format!("vo-open-{message_id}").into();
+        let chip_chat = chat_jid.to_string();
+        let chip_msg_id = message_id.clone();
+        let metrics = cx.product().metrics;
+        return el.child(
+            div()
+                .id(chip_id)
+                .flex()
+                .items_center()
+                .gap(metrics.space_md())
+                .px(metrics.space_md())
+                .py(metrics.space_sm())
+                .rounded(metrics.radius_md())
+                .bg(cx.theme().secondary.opacity(0.75))
+                .border_1()
+                .border_color(cx.theme().primary.opacity(if experimental_view_once {
+                    0.55
+                } else {
+                    0.25
+                }))
+                .cursor_pointer()
+                .on_click(move |_, window, cx| {
+                    let chat = chip_chat.clone();
+                    let msg_id = chip_msg_id.clone();
+                    entity.update(cx, |app, cx| {
+                        app.open_view_once_media(chat, msg_id, window, cx);
+                    });
+                })
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .size(px(30.0))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(cx.theme().primary)
+                        .bg(cx.theme().primary.opacity(0.14))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(metrics.text_small())
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .text_color(cx.theme().primary)
+                        .child("1"),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .text_size(metrics.text_body())
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(cx.theme().foreground)
+                                .child(kind_label),
+                        )
+                        .child(
+                            div()
+                                .text_size(metrics.text_meta())
+                                .text_color(cx.theme().muted_foreground)
+                                .child(sub_label),
+                        ),
+                ),
+        );
+    }
+    let el = if media_content.is_view_once && view_once_revealed {
+        let hide_id: SharedString = format!("vo-hide-{message_id}").into();
+        let hide_msg_id = message_id.clone();
+        let hide_entity = entity.clone();
+        let metrics = cx.product().metrics;
+        el.child(
+            div()
+                .w_full()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(metrics.space_sm())
+                .px(metrics.space_xs())
+                .pb(px(2.0))
+                .child(
+                    div()
+                        .text_size(metrics.text_micro())
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(cx.theme().primary)
+                        .child("① View once · Experimental"),
+                )
+                .child(
+                    Button::new(hide_id)
+                        .label("Hide")
+                        .ghost()
+                        .xsmall()
+                        .cursor_pointer()
+                        .on_click(move |_, _, cx| {
+                            let id = hide_msg_id.clone();
+                            hide_entity.update(cx, |app, cx| {
+                                app.hide_view_once_media(&id, cx);
+                            });
+                        }),
+                ),
+        )
+    } else {
+        el
+    };
     match media_content.media_type {
         MediaType::Image => {
             let (display_w, display_h) = scale_media_dimensions(
@@ -1203,6 +1323,8 @@ mod tests {
                             saved_document_path: None,
                             max_media_size: 300.0,
                             sticker_size: self.canvas,
+                            experimental_view_once: false,
+                            view_once_revealed: false,
                         },
                         cx,
                     ))

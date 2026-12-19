@@ -275,6 +275,9 @@ pub(super) async fn handle_request(
         ClientRequest::VotePoll(request) => {
             acted(dispatch(hub, commands, Action::VotePoll(request)).await)
         }
+        ClientRequest::RequestPlaceholderResend(request) => {
+            acted(dispatch(hub, commands, Action::RequestPlaceholderResend(request)).await)
+        }
         ClientRequest::CallDevices(request) => {
             let id = match addressed(id, "a device request needs an id") {
                 Ok(id) => id,

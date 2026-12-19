@@ -33,7 +33,7 @@ pub fn render(
         SettingsSection::AudioVideo => super::devices::render(app, entity.clone(), metrics, cx),
         SettingsSection::Privacy => privacy(entity.clone(), metrics, cx),
         SettingsSection::Storage => storage(app, entity, metrics, cx),
-        SettingsSection::Advanced => advanced(entity, metrics, cx),
+        SettingsSection::Advanced => advanced(app, entity, metrics, cx),
         SettingsSection::Plugins => plugins(app, entity, metrics, cx),
         // Rendered by its own module.
         SettingsSection::Appearance => div().into_any_element(),
@@ -672,17 +672,54 @@ fn files(count: u64) -> String {
 /// a person can only set by restarting the client from a terminal they may
 /// not have, and one a page has never had at all. What is drawn now takes
 /// effect in this window and in the daemon at once, and is remembered.
-fn advanced(entity: Entity<WhatsAppApp>, metrics: Metrics, cx: &App) -> AnyElement {
+fn advanced(
+    app: &WhatsAppApp,
+    entity: Entity<WhatsAppApp>,
+    metrics: Metrics,
+    cx: &App,
+) -> AnyElement {
     let diagnostics = diagnostics(entity.clone(), metrics, cx);
-    if !crate::platform::background::is_configurable() {
-        return diagnostics;
-    }
-    let keep = crate::platform::background::keep_running();
-    div()
+    let view_once = app.experimental_view_once();
+    let experimental = group(
+        label("Experimental", metrics, cx),
+        div()
+            .flex()
+            .flex_col()
+            .gap(metrics.space_md())
+            .child(
+                gpui_component::checkbox::Checkbox::new("experimental-view-once")
+                    .label("Open view-once media on desktop (Experimental)")
+                    .checked(view_once)
+                    .on_click({
+                        let entity = entity.clone();
+                        move |checked, _, cx| {
+                            entity.update(cx, |app, cx| {
+                                app.set_experimental_view_once(*checked, cx);
+                            });
+                        }
+                    }),
+            )
+            .child(
+                div()
+                    .text_size(metrics.text_meta())
+                    .text_color(cx.theme().muted_foreground)
+                    .child(
+                        "Lets you click to reveal and view view-once photos, videos, and voice \
+                         messages when WhatsApp actually delivered their encrypted media/keys to \
+                         this PC. When WhatsApp's server sends an unavailable stub with no media \
+                         key, an experimental \"Try phone resend\" button is shown — though \
+                         WhatsApp's primary phone usually refuses view-once resends to linked devices.",
+                    ),
+            ),
+        metrics,
+    );
+    let mut stack = div()
         .flex()
         .flex_col()
-        .gap(metrics.space_xl())
-        .child(group(
+        .gap(metrics.space_xl());
+    if crate::platform::background::is_configurable() {
+        let keep = crate::platform::background::keep_running();
+        stack = stack.child(group(
             label(crate::tr!(Background), metrics, cx),
             div()
                 .flex()
@@ -706,9 +743,9 @@ fn advanced(entity: Entity<WhatsAppApp>, metrics: Metrics, cx: &App) -> AnyEleme
                         .child(crate::tr!(KeepRunningNote)),
                 ),
             metrics,
-        ))
-        .child(diagnostics)
-        .into_any_element()
+        ));
+    }
+    stack.child(experimental).child(diagnostics).into_any_element()
 }
 
 fn diagnostics(entity: Entity<WhatsAppApp>, metrics: Metrics, cx: &App) -> AnyElement {

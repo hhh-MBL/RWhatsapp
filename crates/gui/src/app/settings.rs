@@ -532,6 +532,117 @@ impl WhatsAppApp {
         cx.notify();
     }
 
+    pub fn experimental_view_once(&self) -> bool {
+        self.experimental_view_once
+    }
+
+    pub fn set_experimental_view_once(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        self.experimental_view_once = enabled;
+        if !enabled {
+            self.view_once_revealed.clear();
+        }
+        save_experimental_view_once(enabled);
+        self.notify_user(
+            if enabled {
+                "Experimental view-once enabled. Media sent with keys opens on desktop; server-withheld stubs get a phone resend button."
+            } else {
+                "Experimental view-once disabled."
+            },
+            Tone::Info,
+            cx,
+        );
+        cx.notify();
+    }
+
+    pub fn is_view_once_revealed(&self, message_id: &str) -> bool {
+        self.view_once_revealed.contains(message_id)
+    }
+
+    pub fn is_view_once_resend_requested(&self, message_id: &str) -> bool {
+        self.view_once_resend_requested.contains(message_id)
+    }
+
+    pub fn hide_view_once_media(&mut self, message_id: &str, cx: &mut Context<Self>) {
+        if self.view_once_revealed.remove(message_id) {
+            cx.notify();
+        }
+    }
+
+    pub fn open_view_once_media(
+        &mut self,
+        chat_jid: String,
+        message_id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.experimental_view_once {
+            self.notify_user(
+                "Enable \"Open view-once media on desktop (Experimental)\" in Settings → Advanced first.",
+                Tone::Info,
+                cx,
+            );
+            return;
+        }
+        self.view_once_revealed.insert(message_id.clone());
+        let media = self
+            .find_chat(&chat_jid)
+            .and_then(|chat| chat.messages.iter().find(|m| m.id == message_id))
+            .and_then(|m| m.media.clone());
+        if let Some(media) = media {
+            match media.media_type {
+                oxidezap_core::MediaType::Image => {
+                    if media.data.is_empty() || media.data_is_preview {
+                        if let Some(dl) = media.downloadable {
+                            self.download_image(chat_jid, message_id, dl, cx);
+                        }
+                    } else {
+                        self.open_media_viewer(&message_id, window, cx);
+                    }
+                }
+                oxidezap_core::MediaType::Video => {
+                    self.open_media_viewer(&message_id, window, cx);
+                }
+                oxidezap_core::MediaType::Audio => {
+                    if let Some(dl) = media.downloadable {
+                        self.toggle_audio_lazy(message_id, dl, cx);
+                    } else if !media.data.is_empty() {
+                        self.toggle_audio(message_id, (*media.data).clone(), cx);
+                    }
+                }
+                _ => {}
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn request_view_once_resend(
+        &mut self,
+        chat_jid: String,
+        message_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.experimental_view_once {
+            self.notify_user(
+                "Enable \"Open view-once media on desktop (Experimental)\" in Settings → Advanced first.",
+                Tone::Info,
+                cx,
+            );
+            return;
+        }
+        let Some(client) = self.client.as_ref() else {
+            self.notify_user("Not connected to WhatsApp yet.", Tone::Problem, cx);
+            return;
+        };
+        client.request_placeholder_resend(&chat_jid, &message_id);
+        self.view_once_resend_requested.insert(message_id);
+        self.notify_user(
+            "Asked your phone (experimental). If it stays locked, WhatsApp blocked view-once resend to linked devices — open it on your phone.",
+            Tone::Info,
+            cx,
+        );
+        cx.notify();
+    }
+
     pub fn set_log_level(&mut self, level: LogLevel, cx: &mut Context<Self>) {
         // This process, first and synchronously: it is one atomic store and
         // the point of the control.
@@ -660,6 +771,52 @@ impl WhatsAppApp {
         })
         .detach();
     }
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn experiments_path() -> Option<std::path::PathBuf> {
+    let dir = if cfg!(windows) {
+        std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from)?
+    } else {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(std::path::PathBuf::from)
+            .or_else(|| {
+                std::env::var_os("HOME")
+                    .map(|h| std::path::PathBuf::from(h).join(".config"))
+            })?
+    };
+    Some(dir.join("RWhatsapp").join("experiments.json"))
+}
+
+pub(crate) fn load_experimental_view_once() -> bool {
+    #[cfg(not(target_family = "wasm"))]
+    {
+        if let Some(path) = experiments_path()
+            && let Ok(raw) = std::fs::read_to_string(path)
+            && let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw)
+        {
+            return value
+                .get("experimental_view_once")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false);
+        }
+    }
+    false
+}
+
+pub(crate) fn save_experimental_view_once(enabled: bool) {
+    #[cfg(not(target_family = "wasm"))]
+    if let Some(path) = experiments_path() {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let body = serde_json::json!({ "experimental_view_once": enabled });
+        if let Ok(text) = serde_json::to_string_pretty(&body) {
+            let _ = std::fs::write(path, text);
+        }
+    }
+    #[cfg(target_family = "wasm")]
+    let _ = enabled;
 }
 
 #[cfg(test)]
