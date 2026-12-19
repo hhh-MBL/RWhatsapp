@@ -101,6 +101,12 @@ pub struct BubbleProps {
     pub selecting: Option<bool>,
     /// Whether the user starred this message.
     pub is_starred: bool,
+    /// Whether this message is currently pinned in the chat.
+    pub is_pinned: bool,
+    /// Temporary emerald highlight flash when jumped to from a quote/pin/search.
+    pub is_highlighted: bool,
+    /// Cached avatar keys for poll ballot voters (voter JID -> avatar cache key).
+    pub poll_voter_avatars: std::collections::HashMap<String, Option<String>>,
     /// Cached avatar key for the message sender (used for group chat avatars & voice notes).
     pub sender_avatar_key: Option<String>,
     /// Shared media cache for rendering sender avatars.
@@ -259,6 +265,8 @@ pub fn render_message_bubble(
         });
     let card_width = if has_choices {
         Some(metrics.business_card_width())
+    } else if message.poll.is_some() {
+        Some(gpui::px(336.0).min(layout.max_bubble_width()))
     } else if photo_width.is_some() {
         photo_width
     } else if message.quoted.is_some() {
@@ -299,6 +307,10 @@ pub fn render_message_bubble(
         // plus the action bar beside it is wider than a narrow pane, and
         // without this the overflow went out through the window's edge.
         .min_w_0()
+        .when(props.is_highlighted, |el| {
+            el.bg(cx.theme().primary.opacity(0.16))
+                .rounded(metrics.radius_md())
+        })
         .flex()
         .group(ids.group.clone())
         .map(|el| {
@@ -474,26 +486,60 @@ pub fn render_message_bubble(
                                 .children(sender_name.map(|name| {
                                     let name_entity = entity.clone();
                                     let name_jid = message.sender.clone();
-                                    div()
-                                        .id(SharedString::from(format!("sender-name-{message_id}")))
+                                    let phone_hint = message
+                                        .sender
+                                        .strip_suffix("@s.whatsapp.net")
+                                        .filter(|num| {
+                                            !num.is_empty()
+                                                && num.chars().all(|c| c.is_ascii_digit())
+                                                && !name.contains(num)
+                                        })
+                                        .map(|num| format!("+{num}"));
+                                    h_flex()
+                                        .w_full()
+                                        .min_w_0()
+                                        .items_center()
+                                        .justify_between()
+                                        .gap(metrics.space_sm())
                                         .when(is_frameless, |el| {
                                             el.self_start()
+                                                .w_auto()
                                                 .px(metrics.space_sm())
                                                 .py(gpui::px(2.0))
                                                 .rounded(metrics.radius_sm())
                                                 .bg(bubble_bg)
                                         })
-                                        .text_size(metrics.text_small())
-                                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                                        .text_color(sender_hue)
-                                        .cursor_pointer()
-                                        .on_click(move |_, _, cx| {
-                                            cx.stop_propagation();
-                                            name_entity.update(cx, |app, cx| {
-                                                app.open_chat_info(name_jid.clone(), cx)
-                                            });
-                                        })
-                                        .child(crate::emoji::styled(name))
+                                        .child(
+                                            div()
+                                                .id(SharedString::from(format!(
+                                                    "sender-name-{message_id}"
+                                                )))
+                                                .min_w_0()
+                                                .truncate()
+                                                .text_size(metrics.text_small())
+                                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                                .text_color(sender_hue)
+                                                .cursor_pointer()
+                                                .on_click(move |_, _, cx| {
+                                                    cx.stop_propagation();
+                                                    name_entity.update(cx, |app, cx| {
+                                                        app.open_chat_info(name_jid.clone(), cx)
+                                                    });
+                                                })
+                                                .child(crate::emoji::styled(name)),
+                                        )
+                                        .when_some(
+                                            phone_hint.filter(|_| !is_frameless),
+                                            |el, phone| {
+                                                el.child(
+                                                    div()
+                                                        .flex_shrink_0()
+                                                        .text_size(metrics.text_micro())
+                                                        .text_color(cx.theme().muted_foreground)
+                                                        .child(phone),
+                                                )
+                                            },
+                                        )
                                 }))
                                 .children(message.quoted.as_ref().map(|quoted| {
                                     render_quote(
@@ -518,11 +564,32 @@ pub fn render_message_bubble(
                                         props.chat_jid.clone(),
                                         &message_id,
                                         props.attempted_vote,
+                                        bubble_bg,
+                                        &props.poll_voter_avatars,
+                                        props.media_cache.clone(),
                                         entity.clone(),
                                         metrics,
                                         cx,
                                     )
                                 }))
+                                .children(
+                                    message
+                                        .card
+                                        .as_ref()
+                                        .filter(|_| {
+                                            message.media.is_none() && message.poll.is_none()
+                                        })
+                                        .map(|card| render_special_card(card, metrics, cx)),
+                                )
+                                .children(
+                                    message
+                                        .link_preview
+                                        .as_ref()
+                                        .filter(|_| message.media.is_none())
+                                        .map(|lp| {
+                                            render_link_preview(lp, &message_id, metrics, cx)
+                                        }),
+                                )
                                 .when_some(message.media.clone(), |el, media_content| {
                                     render_media_content(
                                         el,
@@ -583,6 +650,7 @@ pub fn render_message_bubble(
                                                 true,
                                                 edited,
                                                 props.is_starred,
+                                                props.is_pinned,
                                                 ids.edited.clone(),
                                                 metrics,
                                                 cx,
@@ -603,7 +671,9 @@ pub fn render_message_bubble(
                                                 .items_end()
                                                 .gap(metrics.space_xs())
                                                 .when(
-                                                    message.poll.is_none() && !content.is_empty(),
+                                                    message.poll.is_none()
+                                                        && message.card.is_none()
+                                                        && !content.is_empty(),
                                                     |el| {
                                                         el.child(
                                                             div()
@@ -638,6 +708,7 @@ pub fn render_message_bubble(
                                                             false,
                                                             edited,
                                                             props.is_starred,
+                                                            props.is_pinned,
                                                             ids.edited.clone(),
                                                             metrics,
                                                             cx,
@@ -647,6 +718,15 @@ pub fn render_message_bubble(
                                         )
                                     },
                                 )
+                                .when(message.poll.is_some(), |el| {
+                                    el.child(poll::render_poll_footer(
+                                        props.chat_jid.clone(),
+                                        &message_id,
+                                        entity.clone(),
+                                        metrics,
+                                        cx,
+                                    ))
+                                })
                                 .children(message.business.as_ref().map(|business| {
                                     business::render_footer(
                                         business,
@@ -909,6 +989,7 @@ fn render_meta(
     on_scrim: bool,
     edited: bool,
     is_starred: bool,
+    is_pinned: bool,
     edited_id: SharedString,
     metrics: Metrics,
     cx: &App,
@@ -935,6 +1016,11 @@ fn render_meta(
         .flex_shrink_0()
         .items_center()
         .gap(metrics.space_xs())
+        .children(is_pinned.then(|| {
+            Icon::new(ProductIcon::Pin)
+                .size(metrics.chat_timestamp_size())
+                .text_color(colour)
+        }))
         .children(is_starred.then(|| {
             div()
                 .text_size(metrics.chat_timestamp_size())
@@ -960,4 +1046,126 @@ fn render_meta(
                 .child(time),
         )
         .children(status.map(|status| bubble_status_ticks(status, metrics.icon_small(), cx)))
+}
+
+fn render_special_card(
+    card: &oxidezap_core::MessageCard,
+    metrics: Metrics,
+    cx: &App,
+) -> impl IntoElement + use<> {
+    use oxidezap_core::MessageCardKind;
+    let icon = match card.kind {
+        MessageCardKind::Contact => Icon::new(ProductIcon::AddPerson),
+        MessageCardKind::Location => Icon::new(gpui_component::IconName::Globe),
+        MessageCardKind::Event => Icon::new(ProductIcon::Clock),
+        MessageCardKind::GroupInvite => Icon::new(ProductIcon::Users),
+        MessageCardKind::ViewOnce => Icon::new(ProductIcon::Lock),
+    };
+    h_flex()
+        .w_full()
+        .min_w_0()
+        .items_center()
+        .gap(metrics.space_md())
+        .p(metrics.space_md())
+        .rounded(metrics.radius_md())
+        .bg(cx.theme().secondary.opacity(0.65))
+        .border_1()
+        .border_color(cx.theme().border.opacity(0.6))
+        .child(
+            div()
+                .flex_shrink_0()
+                .size(gpui::px(36.0))
+                .rounded_full()
+                .bg(cx.theme().primary.opacity(0.18))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icon.size(metrics.icon()).text_color(cx.theme().primary)),
+        )
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap(gpui::px(2.0))
+                .child(
+                    div()
+                        .text_size(metrics.text_body())
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(cx.theme().foreground)
+                        .truncate()
+                        .child(SharedString::from(card.title.clone())),
+                )
+                .when_some(card.subtitle.as_ref(), |el, sub| {
+                    el.child(
+                        div()
+                            .text_size(metrics.text_small())
+                            .text_color(cx.theme().muted_foreground)
+                            .truncate()
+                            .child(SharedString::from(sub.clone())),
+                    )
+                }),
+        )
+}
+
+fn render_link_preview(
+    lp: &oxidezap_core::LinkPreview,
+    message_id: &str,
+    metrics: Metrics,
+    cx: &App,
+) -> impl IntoElement + use<> {
+    let url = lp.url.clone();
+    let domain = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
+        .and_then(|rest| rest.split('/').next())
+        .unwrap_or(&url)
+        .to_string();
+    let hover_bg = cx.theme().secondary.opacity(0.95);
+    div()
+        .id(SharedString::from(format!("link-preview-{message_id}")))
+        .w_full()
+        .min_w_0()
+        .rounded(metrics.radius_sm())
+        .bg(cx.theme().secondary.opacity(0.65))
+        .border_l_3()
+        .border_color(cx.theme().primary)
+        .px(metrics.space_md())
+        .py(metrics.space_sm())
+        .cursor_pointer()
+        .hover(move |s| s.bg(hover_bg))
+        .on_click(move |_, _, cx| {
+            cx.open_url(&url);
+        })
+        .child(
+            v_flex()
+                .w_full()
+                .min_w_0()
+                .gap(gpui::px(2.0))
+                .when_some(lp.title.as_ref(), |el, title| {
+                    el.child(
+                        div()
+                            .text_size(metrics.text_small())
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(cx.theme().foreground)
+                            .truncate()
+                            .child(SharedString::from(title.clone())),
+                    )
+                })
+                .when_some(lp.description.as_ref(), |el, desc| {
+                    el.child(
+                        div()
+                            .text_size(metrics.text_micro())
+                            .text_color(cx.theme().muted_foreground)
+                            .whitespace_normal()
+                            .child(SharedString::from(desc.clone())),
+                    )
+                })
+                .child(
+                    div()
+                        .text_size(metrics.text_micro())
+                        .text_color(cx.theme().primary)
+                        .truncate()
+                        .child(domain),
+                ),
+        )
 }

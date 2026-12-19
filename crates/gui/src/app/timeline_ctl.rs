@@ -70,8 +70,9 @@ impl WhatsAppApp {
         drop(cache);
 
         if let Some(item_ix) = item_ix {
+            self.smooth_scroll.reset();
             self.message_list.scroll_to_reveal_item(item_ix);
-            cx.notify();
+            self.flash_message(chat_jid, message_id.to_string(), cx);
         }
     }
 
@@ -101,7 +102,9 @@ impl WhatsAppApp {
             });
             if let Some(item_ix) = item_ix {
                 self.pending_jump_message = None;
+                self.smooth_scroll.reset();
                 self.message_list.scroll_to_reveal_item(item_ix);
+                self.flash_message(pending_chat, pending_id, cx);
             }
             return;
         }

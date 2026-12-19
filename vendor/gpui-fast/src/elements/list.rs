@@ -594,6 +594,37 @@ impl ListState {
         state.set_scroll_anchor(Some(scroll_top));
     }
 
+    /// Scroll the list by a vertical pixel delta using the same clamping,
+    /// bottom-anchor re-engagement, scroll handler, and invalidation path as
+    /// wheel input. Returns `true` if the scroll offset actually moved.
+    pub fn scroll_pixels(&self, delta_y: Pixels, window: &mut Window, cx: &mut App) -> bool {
+        let current_view = window.current_view();
+        let (scroll_top, height, before_px) = {
+            let state = self.0.borrow();
+            if state.reset || delta_y == px(0.) {
+                return false;
+            }
+            let Some(bounds) = state.last_layout_bounds else {
+                return false;
+            };
+            let scroll_top = state.logical_scroll_top();
+            let before_px = state.scroll_top(&scroll_top);
+            (scroll_top, bounds.size.height, before_px)
+        };
+        self.0.borrow_mut().scroll(
+            &scroll_top,
+            height,
+            point(px(0.), delta_y),
+            current_view,
+            window,
+            cx,
+        );
+        let state = self.0.borrow();
+        let after_top = state.logical_scroll_top();
+        let after_px = state.scroll_top(&after_top);
+        (after_px - before_px).abs() > px(0.01)
+    }
+
     /// Scroll the list to the very end (past the last item).
     ///
     /// Unlike [`scroll_to_reveal_item`], this uses the total item count as the

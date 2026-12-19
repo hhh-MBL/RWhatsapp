@@ -47,6 +47,117 @@ pub fn new_timeline_state(item_count: usize, metrics: Metrics) -> ListState {
     )
 }
 
+/// Smooth mouse-wheel scroll state for the chat timeline, mimicking Edge
+/// WebView2 / Chromium's inertial glide while leaving precision trackpad pixel
+/// deltas instantaneous.
+#[derive(Default)]
+struct SmoothScrollInner {
+    remaining: f32,
+    animating: bool,
+    #[cfg(not(target_family = "wasm"))]
+    last_frame: Option<std::time::Instant>,
+    chat_jid: String,
+}
+
+#[derive(Clone, Default)]
+pub struct SmoothScrollState(std::rc::Rc<std::cell::RefCell<SmoothScrollInner>>);
+
+impl SmoothScrollState {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn reset(&self) {
+        let mut s = self.0.borrow_mut();
+        s.remaining = 0.0;
+        s.animating = false;
+        #[cfg(not(target_family = "wasm"))]
+        {
+            s.last_frame = None;
+        }
+    }
+
+    fn set_chat(&self, chat_jid: &str) {
+        let mut s = self.0.borrow_mut();
+        if s.chat_jid != chat_jid {
+            s.chat_jid.clear();
+            s.chat_jid.push_str(chat_jid);
+            s.remaining = 0.0;
+            s.animating = false;
+            #[cfg(not(target_family = "wasm"))]
+            {
+                s.last_frame = None;
+            }
+        }
+    }
+
+    fn queue_delta(&self, delta_y: f32) -> bool {
+        let mut s = self.0.borrow_mut();
+        if s.remaining * delta_y < 0.0 {
+            s.remaining = 0.0;
+        }
+        s.remaining = (s.remaining + delta_y).clamp(-2400.0, 2400.0);
+        if s.animating {
+            return false;
+        }
+        s.animating = true;
+        #[cfg(not(target_family = "wasm"))]
+        {
+            s.last_frame = Some(std::time::Instant::now());
+        }
+        true
+    }
+
+    fn step(&self) -> Option<f32> {
+        let mut s = self.0.borrow_mut();
+        #[cfg(not(target_family = "wasm"))]
+        let dt = {
+            let now = std::time::Instant::now();
+            let dt = s
+                .last_frame
+                .map(|prev| now.saturating_duration_since(prev).as_secs_f32())
+                .unwrap_or(1.0 / 60.0)
+                .clamp(0.001, 0.05);
+            s.last_frame = Some(now);
+            dt
+        };
+        #[cfg(target_family = "wasm")]
+        let dt = 1.0f32 / 60.0;
+        if s.remaining.abs() < 0.4 {
+            let last = s.remaining;
+            s.remaining = 0.0;
+            s.animating = false;
+            #[cfg(not(target_family = "wasm"))]
+            {
+                s.last_frame = None;
+            }
+            return (last.abs() > 0.01).then_some(last);
+        }
+        // Critically damped exponential glide (~52ms time constant): ~90% in
+        // 120ms and smoothly settled in ~240ms, matching WebView2 mouse wheel.
+        let factor = 1.0 - (-dt / 0.052).exp();
+        let delta = s.remaining * factor;
+        s.remaining -= delta;
+        Some(delta)
+    }
+}
+
+fn schedule_smooth_scroll(smooth: SmoothScrollState, state: ListState, window: &mut Window) {
+    window.on_next_frame(move |window, cx| {
+        let Some(delta) = smooth.step() else {
+            return;
+        };
+        let moved = state.scroll_pixels(px(delta), window, cx);
+        if !moved {
+            smooth.reset();
+            return;
+        }
+        if smooth.0.borrow().animating {
+            schedule_smooth_scroll(smooth, state, window);
+        }
+    });
+}
+
 /// The conversation, as one frame draws it.
 ///
 /// Three things share the pane and each takes its position from a different
@@ -60,6 +171,7 @@ pub fn new_timeline_state(item_count: usize, metrics: Metrics) -> ListState {
 pub fn render_message_list(
     cache: MessageListCache,
     state: &ListState,
+    smooth_scroll: SmoothScrollState,
     entity: Entity<WhatsAppApp>,
     typing_indicator: Entity<TypingIndicatorView>,
     chat_jid: SharedString,
@@ -69,6 +181,7 @@ pub fn render_message_list(
     cx: &App,
 ) -> impl IntoElement + use<> {
     let metrics = *layout.metrics();
+    smooth_scroll.set_chat(&chat_jid);
 
     // What the list holds, not what the chat holds. In a conversation with no
     // history the other side may still be typing, and that row is the only
@@ -191,6 +304,45 @@ pub fn render_message_list(
             .size_full()
             .py(layout.conversation_gap()),
         )
+        // Intercept discrete mouse-wheel ticks in Capture phase (after `list`'s
+        // hitbox so it covers the list, before overlays/menus so popups still
+        // scroll natively) and glide them via `SmoothScrollState`.
+        .child({
+            let wheel_smooth = smooth_scroll.clone();
+            let wheel_state = state.clone();
+            gpui::canvas(
+                |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
+                move |_, hitbox, window, _| {
+                    let wheel_smooth = wheel_smooth.clone();
+                    let wheel_state = wheel_state.clone();
+                    window.on_mouse_event(
+                        move |event: &gpui::ScrollEvent, phase, window, cx| {
+                            if phase == gpui::DispatchPhase::Capture
+                                && hitbox.should_handle_scroll(window)
+                                && matches!(event.delta, gpui::ScrollDelta::Lines(_))
+                            {
+                                // Windows default 3 lines/notch * 33.33px = 100px,
+                                // matching Chromium/Edge WebView2 wheel step size.
+                                let dy = f32::from(event.delta.pixel_delta(px(33.333)).y);
+                                if dy.abs() < 0.01 {
+                                    return;
+                                }
+                                cx.stop_propagation();
+                                if wheel_smooth.queue_delta(dy) {
+                                    schedule_smooth_scroll(
+                                        wheel_smooth.clone(),
+                                        wheel_state.clone(),
+                                        window,
+                                    );
+                                }
+                            }
+                        },
+                    );
+                },
+            )
+            .absolute()
+            .inset_0()
+        })
         // A conversation scrolls as much as the sidebar does and said so with
         // nothing: how far back a reader is in a history that keeps growing
         // upwards as they page through it is exactly what a scrollbar is for.
@@ -206,6 +358,7 @@ pub fn render_message_list(
         // Official WhatsApp Desktop floating scroll-to-bottom button when scrolled up.
         .when(state.is_scrolled_to_end() == Some(false), |el| {
             let jump_state = state.clone();
+            let jump_smooth = smooth_scroll.clone();
             let fab_bg = cx.theme().secondary;
             let fab_hover = cx.theme().list_hover;
             let fab_border = cx.theme().border;
@@ -233,6 +386,7 @@ pub fn render_message_list(
                             .text_color(fab_fg),
                     )
                     .on_click(move |_, _window, _cx| {
+                        jump_smooth.reset();
                         jump_state.scroll_to_end();
                     }),
             )
@@ -271,6 +425,35 @@ fn render_row(
         TimelineItem::DateDivider(at) => render_date_divider(*at, metrics, cx).into_any_element(),
         TimelineItem::Typing(summary) => {
             render_typing(summary, is_group, typing_indicator.clone(), metrics, cx)
+                .into_any_element()
+        }
+        TimelineItem::UnreadDivider(count) => {
+            let label = if *count == 1 {
+                "1 unread message".to_string()
+            } else {
+                format!("{count} unread messages")
+            };
+            div()
+                .w_full()
+                .my(metrics.space_sm())
+                .py(metrics.space_xs())
+                .bg(cx.theme().secondary.opacity(0.45))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    div()
+                        .px(metrics.space_lg())
+                        .py(px(3.0))
+                        .rounded_full()
+                        .bg(cx.theme().popover)
+                        .border_1()
+                        .border_color(cx.theme().border.opacity(0.6))
+                        .text_size(metrics.text_small())
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .text_color(cx.theme().foreground)
+                        .child(label),
+                )
                 .into_any_element()
         }
         TimelineItem::Encryption => div()
@@ -362,12 +545,35 @@ fn render_row(
                     .map(|selected| selected.contains(message_id)),
                 is_preparing: app.is_audio_preparing(message_id),
                 is_starred: app.is_message_starred(chat_jid, message_id),
+                is_pinned: app
+                    .pinned_message_for(chat_jid)
+                    .is_some_and(|p| p.message_id == *message_id),
+                is_highlighted: app.is_message_highlighted(chat_jid, message_id),
+                poll_voter_avatars: msg
+                    .poll
+                    .as_ref()
+                    .map(|poll| {
+                        poll.ballots
+                            .keys()
+                            .take(12)
+                            .map(|jid| {
+                                let key = if jid == "self" {
+                                    app.account_jid()
+                                        .and_then(|me| app.avatar_cache_key_for(me))
+                                } else {
+                                    app.avatar_cache_key_for(jid)
+                                };
+                                (jid.clone(), key)
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default(),
                 sender_avatar_key: if is_group && !msg.is_from_me {
                     app.avatar_cache_key_for(&msg.sender)
                 } else {
                     None
                 },
-                media_cache: if is_group && !msg.is_from_me {
+                media_cache: if (is_group && !msg.is_from_me) || msg.poll.is_some() {
                     app.media_cache()
                 } else {
                     None

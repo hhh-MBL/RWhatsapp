@@ -62,6 +62,7 @@ pub fn render_connected_view(
     let chat_search_input = app.chat_search_input(cx).cloned();
 
     let message_list = app.message_list().clone();
+    let smooth_scroll = app.smooth_scroll();
     let typing_indicator = app.ensure_typing_indicator(cx);
     let input_area = app.input_area();
     // The composer draws itself into the slot the layout gave it, and only
@@ -423,6 +424,7 @@ pub fn render_connected_view(
                             .and_then(|jid| app.pinned_message_for(jid)),
                     },
                     &message_list,
+                    smooth_scroll,
                     entity.clone(),
                     layout,
                     cx,
@@ -778,6 +780,7 @@ struct ChatAreaProps<'a> {
 fn render_chat_area(
     props: ChatAreaProps<'_>,
     message_list: &gpui::ListState,
+    smooth_scroll: crate::components::SmoothScrollState,
     entity: Entity<WhatsAppApp>,
     layout: ResponsiveLayout,
     cx: &App,
@@ -958,6 +961,7 @@ fn render_chat_area(
                     render_message_list(
                         cache,
                         message_list,
+                        smooth_scroll,
                         entity.clone(),
                         typing_indicator.clone(),
                         SharedString::from(chat.jid.clone()),

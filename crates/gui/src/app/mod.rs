@@ -1010,6 +1010,7 @@ pub struct WhatsAppApp {
     /// position, both of which belong to what is on screen. Switching chats
     /// resets it, which is also what puts the reader at the newest message.
     message_list: ListState,
+    smooth_scroll: crate::components::SmoothScrollState,
     /// What `message_list` was last reset or spliced for, so a new message
     /// extends it and a new conversation replaces it.
     timeline_anchor: Option<TimelineAnchor>,
@@ -1132,6 +1133,8 @@ pub struct WhatsAppApp {
     /// Deferred jump target (chat JID, message ID, remaining page fetches)
     /// when jumping to a pinned/quoted message outside the loaded window.
     pending_jump_message: Option<(String, String, u8)>,
+    highlighted_message: Option<(String, String)>,
+    highlight_generation: u64,
     /// Cache of chat list data to avoid recomputation on every render.
     chat_list_cache: RefCell<Option<ChatListCache>>,
     /// How many times the chat cache has been invalidated. See
@@ -1630,8 +1633,10 @@ impl WhatsAppApp {
                     }),
                     // Who is in a group, for the line under its name.
                     FromDaemon::Members(roster) => entity.update(cx, |app, cx| {
-                        app.rosters_in_flight.remove(&roster.jid);
-                        app.group_rosters.insert(roster.jid.clone(), roster);
+                        let roster_jid = roster.jid.clone();
+                        app.rosters_in_flight.remove(&roster_jid);
+                        app.group_rosters.insert(roster_jid.clone(), roster);
+                        app.invalidate_message_cache(&roster_jid, cx);
                         app.sync_composer_mentions(cx);
                         cx.notify();
                     }),
@@ -1776,6 +1781,7 @@ impl WhatsAppApp {
             // The window's own base font is not known until it has been laid
             // out; the reference scale is what it starts from.
             message_list: new_timeline_state(0, crate::theme::Metrics::default()),
+            smooth_scroll: crate::components::SmoothScrollState::new(),
             timeline_anchor: None,
             input_area: None,
             file_drop_listener: None,
@@ -1820,6 +1826,8 @@ impl WhatsAppApp {
             sticker_validation: RefCell::new(IndexMap::new()),
             message_list_cache: RefCell::new(HashMap::new()),
             pending_jump_message: None,
+            highlighted_message: None,
+            highlight_generation: 0,
             chat_list_cache: RefCell::new(None),
             chat_cache_version: std::cell::Cell::new(0),
             destination: Destination::default(),
@@ -2563,6 +2571,12 @@ impl WhatsAppApp {
         layout: ResponsiveLayout,
         cx: &mut App,
     ) -> MessageListCache {
+        let unread_banner = self
+            .extras
+            .opened_unread
+            .as_ref()
+            .filter(|(k, _)| k == chat_jid)
+            .map_or(0, |(_, n)| *n);
         let rows = {
             let Some(chat) = self.find_chat(chat_jid) else {
                 return MessageListCache::new(&[], false, typing);
@@ -2572,11 +2586,20 @@ impl WhatsAppApp {
                 let cache = self.message_list_cache.borrow();
                 cache
                     .get(chat_jid)
-                    .filter(|cached| cached.is_valid_for(messages.len(), is_group, typing.as_ref()))
+                    .filter(|cached| {
+                        cached.is_valid_for(messages.len(), is_group, typing.as_ref(), unread_banner)
+                    })
                     .cloned()
             };
             cached.unwrap_or_else(|| {
-                let built = MessageListCache::new(messages, is_group, typing);
+                let mention_names = self.group_mention_names(chat_jid, is_group);
+                let built = MessageListCache::new_with_mentions(
+                    messages,
+                    is_group,
+                    typing,
+                    &mention_names,
+                    unread_banner,
+                );
                 let mut cache = self.message_list_cache.borrow_mut();
                 cache.insert(chat_jid.to_string(), built.clone());
                 evict_stale_timelines(&mut cache, chat_jid);
@@ -3398,6 +3421,40 @@ impl WhatsAppApp {
         &self.message_list
     }
 
+    pub fn smooth_scroll(&self) -> crate::components::SmoothScrollState {
+        self.smooth_scroll.clone()
+    }
+
+    pub fn is_message_highlighted(&self, chat_jid: &str, message_id: &str) -> bool {
+        self.highlighted_message
+            .as_ref()
+            .is_some_and(|(c, id)| c == chat_jid && id == message_id)
+    }
+
+    pub(super) fn flash_message(
+        &mut self,
+        chat_jid: String,
+        message_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        self.highlighted_message = Some((chat_jid, message_id));
+        self.highlight_generation = self.highlight_generation.wrapping_add(1);
+        let generation = self.highlight_generation;
+        cx.notify();
+        cx.spawn(async move |weak, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_secs(2))
+                .await;
+            let _ = weak.update(cx, |app, cx| {
+                if app.highlight_generation == generation {
+                    app.highlighted_message = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
     /// Put the reader at the foot of the conversation.
     ///
     /// Rarely needed: the list is anchored at the bottom, so it is already
@@ -3719,11 +3776,40 @@ impl WhatsAppApp {
     }
 
     /// Push the active group's participants into the composer for `@` mention autocomplete.
+    fn group_mention_names(&self, chat_jid: &str, is_group: bool) -> Vec<String> {
+        if !is_group {
+            return Vec::new();
+        }
+        let mut names = std::collections::HashSet::new();
+        if let Some(me) = self.account_name.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            names.insert(me.to_string());
+        }
+        if let Some(roster) = self.group_rosters.get(chat_jid) {
+            for m in &roster.members {
+                if let Some(name) = m.name.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                    names.insert(name.to_string());
+                }
+            }
+        }
+        if let Some(chat) = self.find_chat(chat_jid) {
+            for name in chat.participants.values() {
+                let trimmed = name.trim();
+                if !trimmed.is_empty() {
+                    names.insert(trimmed.to_string());
+                }
+            }
+        }
+        let mut out: Vec<String> = names.into_iter().collect();
+        out.sort_by(|a, b| b.chars().count().cmp(&a.chars().count()).then_with(|| a.cmp(b)));
+        out
+    }
+
     fn sync_composer_mentions(&self, cx: &mut App) {
         let Some(input) = self.input_area.as_ref() else {
             return;
         };
-        let mut candidates: Vec<(String, String)> = Vec::new();
+        let mut candidates: Vec<crate::components::MentionCandidate> = Vec::new();
+        let media_cache = self.media_cache();
         if let Some(jid) = self.selected_chat.as_deref()
             && jid.contains("@g.us")
         {
@@ -3741,9 +3827,23 @@ impl WhatsAppApp {
                         .filter(|s| !s.is_empty())
                         .map(str::to_owned)
                         .unwrap_or_else(|| phone.clone());
-                    let detail = if display != phone { phone } else { String::new() };
+                    let detail = if display != phone {
+                        if m.jid.ends_with("@s.whatsapp.net") {
+                            format!("+{phone}")
+                        } else {
+                            display.clone()
+                        }
+                    } else {
+                        String::new()
+                    };
                     if seen.insert(display.to_lowercase()) {
-                        candidates.push((display, detail));
+                        let avatar_key = self.avatar_cache_key_for(&m.jid);
+                        candidates.push(crate::components::MentionCandidate {
+                            jid: m.jid.clone(),
+                            display,
+                            detail,
+                            avatar_key,
+                        });
                     }
                 }
             } else if let Some(chat) = self.find_chat(jid) {
@@ -3754,16 +3854,30 @@ impl WhatsAppApp {
                     } else {
                         phone.clone()
                     };
-                    let detail = if display != phone { phone } else { String::new() };
+                    let detail = if display != phone {
+                        if p_jid.ends_with("@s.whatsapp.net") {
+                            format!("+{phone}")
+                        } else {
+                            display.clone()
+                        }
+                    } else {
+                        String::new()
+                    };
                     if seen.insert(display.to_lowercase()) {
-                        candidates.push((display, detail));
+                        let avatar_key = self.avatar_cache_key_for(p_jid);
+                        candidates.push(crate::components::MentionCandidate {
+                            jid: p_jid.clone(),
+                            display,
+                            detail,
+                            avatar_key,
+                        });
                     }
                 }
             }
-            candidates.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
+            candidates.sort_by(|a, b| a.display.to_lowercase().cmp(&b.display.to_lowercase()));
         }
         input.update(cx, |view, cx| {
-            view.set_mention_candidates(candidates, cx);
+            view.set_mention_candidates(candidates, media_cache, cx);
         });
     }
 

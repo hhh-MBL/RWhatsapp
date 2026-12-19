@@ -9,7 +9,9 @@
 
 use std::sync::Arc;
 
-use oxidezap_core::{ChatMessage, MessageStatus, PollContent, UiEvent};
+use oxidezap_core::{
+    ChatMessage, LinkPreview, MessageCard, MessageCardKind, MessageStatus, PollContent, UiEvent,
+};
 use whatsapp_rust::client::Client;
 use whatsapp_rust::wacore_binary::jid::JidExt;
 use whatsapp_rust::waproto::whatsapp as wa;
@@ -84,6 +86,8 @@ pub(super) fn stored_to_chat_message(stored: oxidezap_chat_store::StoredMessage)
     let business = base_message.and_then(oxidezap_chat_store::business_content);
     let contacts = base_message.and_then(oxidezap_chat_store::shared_contacts_text);
     let pack = base_message.and_then(oxidezap_chat_store::sticker_pack_text);
+    let link_preview = base_message.and_then(link_preview_of);
+    let card = card_of(&stored.kind, base_message);
     let content = match (&stored.text, stored.revoked) {
         (_, true) => "[Message deleted]".to_string(),
         (_, _) if business.is_some() => business
@@ -169,6 +173,110 @@ pub(super) fn stored_to_chat_message(stored: oxidezap_chat_store::StoredMessage)
         system,
         poll,
         business,
+        link_preview,
+        card,
+    }
+}
+
+pub(super) fn link_preview_of(message: &wa::Message) -> Option<LinkPreview> {
+    let ext = message.extended_text_message.as_option()?;
+    let url = ext
+        .matched_text
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())?;
+    let title = ext
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    let description = ext
+        .description
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    if title.is_none() && description.is_none() {
+        return None;
+    }
+    Some(LinkPreview {
+        url: url.to_owned(),
+        title,
+        description,
+    })
+}
+
+pub(super) fn card_of(
+    kind: &oxidezap_chat_store::MessageKind,
+    message: Option<&wa::Message>,
+) -> Option<MessageCard> {
+    use oxidezap_chat_store::MessageKind;
+    let non_empty = |s: Option<&str>| {
+        s.map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+    };
+    match kind {
+        MessageKind::Contact => {
+            let title = message
+                .and_then(|m| m.contact_message.as_option())
+                .and_then(|c| non_empty(c.display_name.as_deref()))
+                .unwrap_or_else(|| "Contact".to_owned());
+            Some(MessageCard {
+                kind: MessageCardKind::Contact,
+                title,
+                subtitle: Some("Contact card".to_owned()),
+            })
+        }
+        MessageKind::Location => {
+            let loc = message.and_then(|m| m.location_message.as_option());
+            let title = loc
+                .and_then(|l| non_empty(l.name.as_deref()))
+                .unwrap_or_else(|| "Location".to_owned());
+            let subtitle = loc
+                .and_then(|l| non_empty(l.address.as_deref()))
+                .or_else(|| {
+                    loc.and_then(|l| match (l.degrees_latitude, l.degrees_longitude) {
+                        (Some(lat), Some(lng)) => Some(format!("{lat:.5}, {lng:.5}")),
+                        _ => None,
+                    })
+                });
+            Some(MessageCard {
+                kind: MessageCardKind::Location,
+                title,
+                subtitle,
+            })
+        }
+        MessageKind::Event => {
+            let ev = message.and_then(|m| m.event_message.as_option());
+            let title = ev
+                .and_then(|e| non_empty(e.name.as_deref()))
+                .unwrap_or_else(|| "Event".to_owned());
+            let subtitle = ev.and_then(|e| non_empty(e.description.as_deref()));
+            Some(MessageCard {
+                kind: MessageCardKind::Event,
+                title,
+                subtitle,
+            })
+        }
+        MessageKind::GroupInvite => {
+            let inv = message.and_then(|m| m.group_invite_message.as_option());
+            let title = inv
+                .and_then(|g| non_empty(g.group_name.as_deref()))
+                .unwrap_or_else(|| "Group invite".to_owned());
+            Some(MessageCard {
+                kind: MessageCardKind::GroupInvite,
+                title,
+                subtitle: Some("WhatsApp group invite".to_owned()),
+            })
+        }
+        MessageKind::ViewOnce => Some(MessageCard {
+            kind: MessageCardKind::ViewOnce,
+            title: "View once media".to_owned(),
+            subtitle: Some("Open on your phone to view".to_owned()),
+        }),
+        _ => None,
     }
 }
 
@@ -594,6 +702,7 @@ mod tests {
     fn outgoing_delivery_evidence_survives_hydration_without_promoting_server_ack() {
         use oxidezap_chat_store::MessageStatus as Stored;
         let mut row = stored_poll_creation();
+        row.chat_jid = "12025550100@s.whatsapp.net".parse().unwrap();
         row.from_me = true;
         for (stored, ui) in [
             (Stored::ServerAck, MessageStatus::Sent),
@@ -609,6 +718,7 @@ mod tests {
     #[test]
     fn incoming_played_survives_hydration_without_turning_read_into_played() {
         let mut stored = stored_poll_creation();
+        stored.chat_jid = "12025550100@s.whatsapp.net".parse().unwrap();
         stored.kind = oxidezap_chat_store::MessageKind::Audio;
         for from_me in [false, true] {
             stored.from_me = from_me;
@@ -683,5 +793,44 @@ mod business_tests {
             assert_eq!(projected.status, MessageStatus::Delivered);
             assert!(!projected.is_read);
         }
+    }
+    #[test]
+    fn extracts_link_preview_and_special_cards() {
+        let mut ext_proto = wa::Message::default();
+        let mut ext = wa::message::ExtendedTextMessage::default();
+        ext.text = Some("Check https://example.com/post".into());
+        ext.matched_text = Some("https://example.com/post".into());
+        ext.title = Some("Example Article".into());
+        ext.description = Some("A short summary".into());
+        ext_proto.extended_text_message = MessageField::some(ext);
+        let mut row = tests::stored_poll_creation();
+        row.kind = oxidezap_chat_store::MessageKind::Text;
+        row.message = Some(Box::new(ext_proto));
+        let msg = stored_to_chat_message(row);
+        let lp = msg.link_preview.expect("link preview extracted");
+        assert_eq!(lp.url, "https://example.com/post");
+        assert_eq!(lp.title.as_deref(), Some("Example Article"));
+        assert_eq!(lp.description.as_deref(), Some("A short summary"));
+
+        let mut contact_proto = wa::Message::default();
+        let mut c = wa::message::ContactMessage::default();
+        c.display_name = Some("Dana Levi".into());
+        contact_proto.contact_message = MessageField::some(c);
+        let mut contact_row = tests::stored_poll_creation();
+        contact_row.kind = oxidezap_chat_store::MessageKind::Contact;
+        contact_row.message = Some(Box::new(contact_proto));
+        let cmsg = stored_to_chat_message(contact_row);
+        let ccard = cmsg.card.expect("contact card extracted");
+        assert_eq!(ccard.kind, MessageCardKind::Contact);
+        assert_eq!(ccard.title, "Dana Levi");
+
+        let mut vo_row = tests::stored_poll_creation();
+        vo_row.kind = oxidezap_chat_store::MessageKind::ViewOnce;
+        vo_row.message = None;
+        let vmsg = stored_to_chat_message(vo_row);
+        assert_eq!(
+            vmsg.card.as_ref().map(|c| c.kind),
+            Some(MessageCardKind::ViewOnce)
+        );
     }
 }

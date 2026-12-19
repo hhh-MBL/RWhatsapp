@@ -162,18 +162,39 @@ pub fn render_chat_item(
                         chat_jid: jid.clone(),
                         archive,
                     },
-                ))
-                .item(action(
-                    if mute {
-                        "Mute notifications"
-                    } else {
-                        "Unmute notifications"
-                    },
+                ));
+            let menu = if mute {
+                menu.item(action(
+                    "Mute for 8 hours",
                     Req::MuteChat {
                         chat_jid: jid.clone(),
-                        mute_duration_seconds: (!mute).then_some(0),
+                        mute_duration_seconds: Some(8 * 3600),
                     },
                 ))
+                .item(action(
+                    "Mute for 1 week",
+                    Req::MuteChat {
+                        chat_jid: jid.clone(),
+                        mute_duration_seconds: Some(7 * 86_400),
+                    },
+                ))
+                .item(action(
+                    "Mute always",
+                    Req::MuteChat {
+                        chat_jid: jid.clone(),
+                        mute_duration_seconds: Some(0),
+                    },
+                ))
+            } else {
+                menu.item(action(
+                    "Unmute notifications",
+                    Req::MuteChat {
+                        chat_jid: jid.clone(),
+                        mute_duration_seconds: None,
+                    },
+                ))
+            };
+            let menu = menu
                 .item(action(
                     if read {
                         "Mark as read"

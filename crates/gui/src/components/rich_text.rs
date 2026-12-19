@@ -59,12 +59,19 @@ pub struct BubbleText {
     /// message length, over and over, for no new information.
     link_targets: Arc<[SharedString]>,
     emoji: Arc<[Range<usize>]>,
+    mentions: Arc<[Range<usize>]>,
     business: Option<Arc<super::message_bubble::business::BusinessText>>,
 }
 
 impl BubbleText {
     /// Parse `source` once, for the timeline that will draw it many times.
     pub fn of(source: &str) -> Self {
+        Self::of_with_mentions(source, &[])
+    }
+
+    /// Parse `source` with known group member names so multi-word `@mentions`
+    /// highlight cleanly in WhatsApp green.
+    pub fn of_with_mentions(source: &str, mention_names: &[String]) -> Self {
         let rich = parse_rich_text(source);
         // Against the parsed text, not the source: the ranges describe what
         // the reader sees, and the span edges count as boundaries where a
@@ -72,6 +79,7 @@ impl BubbleText {
         // starting where formatting ends is still found.
         let links: Arc<[LinkSpan]> = find_links_in(&rich).into();
         let emoji = crate::emoji::ranges(&rich.text).into();
+        let mentions: Arc<[Range<usize>]> = find_mentions(&rich.text, &links, mention_names).into();
         let link_targets: Arc<[SharedString]> = links
             .iter()
             .map(|link| SharedString::from(link.target.as_str()))
@@ -83,6 +91,7 @@ impl BubbleText {
                 links,
                 link_targets,
                 emoji,
+                mentions,
                 business: None,
             };
         }
@@ -93,16 +102,27 @@ impl BubbleText {
             links,
             link_targets,
             emoji,
+            mentions,
             business: None,
         }
     }
 
     /// Parse every displayed text field once, when a timeline is rebuilt.
+    #[allow(dead_code)]
     pub fn of_message(message: &oxidezap_core::ChatMessage) -> Self {
+        Self::of_message_with_mentions(message, &[])
+    }
+
+    /// Parse every displayed text field once using `mention_names` for
+    /// multi-word `@mention` spans.
+    pub fn of_message_with_mentions(
+        message: &oxidezap_core::ChatMessage,
+        mention_names: &[String],
+    ) -> Self {
         if message.revoked {
             return Self::of(crate::tr!(MessageDeleted));
         }
-        let mut parsed = Self::of(&message.content);
+        let mut parsed = Self::of_with_mentions(&message.content, mention_names);
         parsed.business = message.business.as_ref().map(|business| {
             Arc::new(super::message_bubble::business::BusinessText::new(
                 &message.id,
@@ -176,7 +196,7 @@ fn render_segment_text(
     document_order: u64,
     cx: &App,
 ) -> impl IntoElement + use<> {
-    if !parsed.links.is_empty() || !parsed.emoji.is_empty() {
+    if !parsed.links.is_empty() || !parsed.emoji.is_empty() || !parsed.mentions.is_empty() {
         return render_with_links(parsed, selection_key, document_order, cx).into_any_element();
     }
     if parsed.runs.is_empty() {
@@ -263,6 +283,7 @@ fn render_with_links(
 ) -> impl IntoElement + use<> {
     let metrics = cx.product().metrics;
     let ink = cx.theme().link;
+    let mention_ink = cx.theme().primary;
     let mono = cx.theme().mono_font_family.clone();
     let text: SharedString = parsed.text.clone();
     // Every emphasis edge and every link edge is a point where the
@@ -270,7 +291,9 @@ fn render_with_links(
     // gap is one run. Both partitions arrive sorted and disjoint, which is
     // what keeps the highlights handed to `StyledText` disjoint too: two
     // highlights for one byte is a panic, not a blend.
-    let mut edges = Vec::with_capacity(parsed.runs.len() * 2 + parsed.links.len() * 2 + 2);
+    let mut edges = Vec::with_capacity(
+        parsed.runs.len() * 2 + parsed.links.len() * 2 + parsed.mentions.len() * 2 + 2,
+    );
     edges.push(0);
     edges.push(text.len());
     for (range, _) in parsed.runs.iter() {
@@ -285,6 +308,10 @@ fn render_with_links(
         edges.push(range.start);
         edges.push(range.end);
     }
+    for range in parsed.mentions.iter() {
+        edges.push(range.start);
+        edges.push(range.end);
+    }
     edges.sort_unstable();
     edges.dedup();
     let mut highlights: Vec<(Range<usize>, HighlightStyle)> = Vec::new();
@@ -292,6 +319,7 @@ fn render_with_links(
     let mut run_ix = 0;
     let mut link_ix = 0;
     let mut emoji_ix = 0;
+    let mut mention_ix = 0;
     for cell in edges.windows(2) {
         let (start, end) = (cell[0], cell[1]);
         if start == end {
@@ -318,11 +346,20 @@ fn render_with_links(
             .emoji
             .get(emoji_ix)
             .is_some_and(|range| range.start <= start && start < range.end);
-        if emphasis.is_plain() && !linked && !is_emoji {
+        while mention_ix < parsed.mentions.len() && parsed.mentions[mention_ix].end <= start {
+            mention_ix += 1;
+        }
+        let is_mention = parsed
+            .mentions
+            .get(mention_ix)
+            .is_some_and(|range| range.start <= start && start < range.end);
+        if emphasis.is_plain() && !linked && !is_emoji && !is_mention {
             continue;
         }
         if linked {
             highlights.push((start..end, link_style(emphasis, metrics, ink)));
+        } else if is_mention {
+            highlights.push((start..end, mention_style(emphasis, metrics, mention_ink)));
         } else {
             highlights.push((start..end, style_for(emphasis, metrics)));
         }
@@ -369,6 +406,128 @@ fn link_style(
         }),
         ..style_for(emphasis, metrics)
     }
+}
+
+fn mention_style(
+    emphasis: Emphasis,
+    metrics: crate::theme::Metrics,
+    ink: gpui::Hsla,
+) -> HighlightStyle {
+    HighlightStyle {
+        color: Some(ink),
+        font_weight: Some(FontWeight::SEMIBOLD),
+        ..style_for(emphasis, metrics)
+    }
+}
+
+/// Match `prefix` at the start of `haystack` case-insensitively on Unicode
+/// scalar boundaries, returning the matched byte length inside `haystack`.
+fn match_prefix_ci(haystack: &str, prefix: &str) -> Option<usize> {
+    let mut h_chars = haystack.char_indices();
+    let mut p_chars = prefix.chars();
+    let mut last_end = 0;
+    loop {
+        match p_chars.next() {
+            None => return Some(last_end),
+            Some(pc) => {
+                let (idx, hc) = h_chars.next()?;
+                if !hc.to_lowercase().eq(pc.to_lowercase()) {
+                    return None;
+                }
+                last_end = idx + hc.len_utf8();
+            }
+        }
+    }
+}
+
+fn is_mention_terminator(c: char) -> bool {
+    c.is_whitespace()
+        || matches!(
+            c,
+            '@' | ',' | '.' | '!' | '?' | ':' | ';' | ')' | ']' | '}' | '>' | '"' | '\''
+        )
+}
+
+/// Locate sorted, disjoint `@mention` byte ranges in `text`, skipping any span
+/// that falls inside a URL in `links` and ignoring email-like `user@domain`.
+pub(crate) fn find_mentions(
+    text: &str,
+    links: &[LinkSpan],
+    known_names: &[String],
+) -> Vec<Range<usize>> {
+    if !text.contains('@') {
+        return Vec::new();
+    }
+    let overlaps_link = |range: &Range<usize>| {
+        links
+            .iter()
+            .any(|link| link.range.start < range.end && range.start < link.range.end)
+    };
+    let mut out = Vec::new();
+    let mut pos = 0;
+    while let Some(rel) = text[pos..].find('@') {
+        let at = pos + rel;
+        let prev = text[..at].chars().next_back();
+        let valid_before = match prev {
+            None => true,
+            Some(c) => !c.is_alphanumeric() && c != '_' && c != '.',
+        };
+        let after = &text[at + 1..];
+        if !valid_before || after.is_empty() || after.starts_with(is_mention_terminator) {
+            pos = at + 1;
+            continue;
+        }
+        // Official WhatsApp Desktop renders unsaved group mentions as `@~Name`.
+        let tilde_len = usize::from(after.starts_with('~'));
+        let name_after = &after[tilde_len..];
+        let mut matched_end = None;
+        for name in known_names {
+            let trimmed = name.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if let Some(len) = match_prefix_ci(name_after, trimmed) {
+                let next = name_after[len..].chars().next();
+                if next.is_none_or(|c| !c.is_alphanumeric() && c != '_') {
+                    matched_end = Some(at + 1 + tilde_len + len);
+                    break;
+                }
+            }
+        }
+        if matched_end.is_none() {
+            for kw in ["everyone", "כולם", "all"] {
+                if let Some(len) = match_prefix_ci(name_after, kw) {
+                    let next = name_after[len..].chars().next();
+                    if next.is_none_or(|c| !c.is_alphanumeric() && c != '_') {
+                        matched_end = Some(at + 1 + tilde_len + len);
+                        break;
+                    }
+                }
+            }
+        }
+        if matched_end.is_none() {
+            let first = name_after.chars().next();
+            if first.is_some_and(|c| c.is_alphanumeric() || c == '_') {
+                let len = name_after
+                    .char_indices()
+                    .find(|(_, c)| is_mention_terminator(*c))
+                    .map_or(name_after.len(), |(idx, _)| idx);
+                if len > 0 {
+                    matched_end = Some(at + 1 + tilde_len + len);
+                }
+            }
+        }
+        if let Some(end) = matched_end {
+            let range = at..end;
+            if !overlaps_link(&range) {
+                out.push(range);
+            }
+            pos = end;
+        } else {
+            pos = at + 1;
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -926,5 +1085,33 @@ mod tests {
             started.elapsed(),
             started.elapsed() / FRAMES as u32
         );
+    }
+
+    #[test]
+    fn highlights_single_and_multiword_mentions_without_emails_or_links() {
+        let names = vec![
+            "יעל שי לטנר".to_string(),
+            "נטע שטולוורק".to_string(),
+            "רותם קורן".to_string(),
+        ];
+        let text = "@roly67 @~תומר @~רותם קורן @נטע שטולוורק @יעל שי לטנר test@example.com";
+        let ranges = super::find_mentions(text, &[], &names);
+        let hits: Vec<&str> = ranges.into_iter().map(|r| &text[r]).collect();
+        assert_eq!(
+            hits,
+            vec![
+                "@roly67",
+                "@~תומר",
+                "@~רותם קורן",
+                "@נטע שטולוורק",
+                "@יעל שי לטנר",
+            ]
+        );
+        let link_text = "see https://example.com/@user and @all!";
+        let rich = oxidezap_core::parse_rich_text(link_text);
+        let links = oxidezap_core::find_links_in(&rich);
+        let ranges = super::find_mentions(&rich.text, &links, &[]);
+        let hits: Vec<&str> = ranges.into_iter().map(|r| &rich.text[r]).collect();
+        assert_eq!(hits, vec!["@all"]);
     }
 }

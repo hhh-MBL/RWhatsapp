@@ -65,6 +65,42 @@ pub struct ChatMessage {
     /// Display-only template, interactive card or business response.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub business: Option<crate::BusinessContent>,
+    /// Link preview metadata extracted from an extended text message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link_preview: Option<LinkPreview>,
+    /// Rich card projection for contacts, locations, events, invites, or view-once media.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<MessageCard>,
+}
+
+/// Preview metadata attached to a text message containing a URL.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LinkPreview {
+    pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+/// Kind of structured card rendered inside a message bubble.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MessageCardKind {
+    Contact,
+    Location,
+    Event,
+    GroupInvite,
+    ViewOnce,
+}
+
+/// Structured card for non-media special message kinds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MessageCard {
+    pub kind: MessageCardKind,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
 }
 
 /// What a failed message can be sent again as.
@@ -172,6 +208,8 @@ impl ChatMessage {
             system: None,
             poll: None,
             business: None,
+            link_preview: None,
+            card: None,
         }
     }
 
@@ -205,6 +243,8 @@ impl ChatMessage {
             system: None,
             poll: None,
             business: None,
+            link_preview: None,
+            card: None,
         }
     }
 

@@ -164,10 +164,20 @@ pub struct InputAreaView {
     /// configured and closed, real work, on every render of the composer,
     /// for a value that cannot change while the tab is open.
     can_record: bool,
-    /// Group members available for `@` mention autocomplete: `(display_name, detail)`.
-    mention_candidates: Vec<(String, String)>,
+    /// Group members available for `@` mention autocomplete.
+    mention_candidates: Vec<MentionCandidate>,
+    mention_media_cache: Option<std::sync::Arc<dyn crate::session::MediaCache>>,
     /// Active `@query` at the end of the composer input, if any.
     mention_query: Option<String>,
+}
+
+/// One row in the composer `@mention` autocomplete popup.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MentionCandidate {
+    pub jid: String,
+    pub display: String,
+    pub detail: String,
+    pub avatar_key: Option<String>,
 }
 
 impl EventEmitter<InputAreaEvent> for InputAreaView {}
@@ -237,6 +247,7 @@ impl InputAreaView {
             // holding the account, or the page's own session.
             can_record: oxidezap_audio::can_record(),
             mention_candidates: Vec::new(),
+            mention_media_cache: None,
             mention_query: None,
         }
     }
@@ -282,13 +293,16 @@ impl InputAreaView {
 
     pub fn set_mention_candidates(
         &mut self,
-        candidates: Vec<(String, String)>,
+        candidates: Vec<MentionCandidate>,
+        media_cache: Option<std::sync::Arc<dyn crate::session::MediaCache>>,
         cx: &mut Context<Self>,
     ) {
-        if self.mention_candidates == candidates {
+        let cache_changed = self.mention_media_cache.is_some() != media_cache.is_some();
+        if self.mention_candidates == candidates && !cache_changed {
             return;
         }
         self.mention_candidates = candidates;
+        self.mention_media_cache = media_cache;
         if self.mention_candidates.is_empty() {
             self.mention_query = None;
         } else {
@@ -599,6 +613,7 @@ impl Render for InputAreaView {
                         render_mention_popup(
                             q,
                             &self.mention_candidates,
+                            self.mention_media_cache.clone(),
                             entity.clone(),
                             metrics,
                             cx,
@@ -939,53 +954,95 @@ fn active_mention_query(text: &str) -> Option<String> {
 
 fn render_mention_popup(
     query: &str,
-    candidates: &[(String, String)],
+    candidates: &[MentionCandidate],
+    media_cache: Option<std::sync::Arc<dyn crate::session::MediaCache>>,
     entity: Entity<InputAreaView>,
     metrics: Metrics,
     cx: &App,
 ) -> impl IntoElement {
-    let mut rows: Vec<(String, String)> = Vec::new();
+    enum Row {
+        All,
+        Member(MentionCandidate),
+    }
+    let mut rows: Vec<Row> = Vec::new();
     if query.is_empty()
         || "all".starts_with(query)
         || "everyone".starts_with(query)
         || "כולם".starts_with(query)
     {
-        rows.push(("all".to_string(), "Mention everyone in this group".to_string()));
+        rows.push(Row::All);
     }
-    for (name, detail) in candidates {
+    for cand in candidates {
         if query.is_empty()
-            || name.to_lowercase().contains(query)
-            || detail.to_lowercase().contains(query)
+            || cand.display.to_lowercase().contains(query)
+            || cand.detail.to_lowercase().contains(query)
         {
-            rows.push((name.clone(), detail.clone()));
-            if rows.len() >= 12 {
+            rows.push(Row::Member(cand.clone()));
+            if rows.len() >= 14 {
                 break;
             }
         }
     }
+    let popover_bg = cx.theme().popover;
     let hover_bg = cx.theme().list_hover;
+    let active_bg = cx.theme().list_active;
     div()
         .id("composer-mention-popup")
         .mb(metrics.space_xs())
-        .max_h(gpui::px(220.0))
+        .max_h(gpui::px(300.0))
         .overflow_y_scroll()
-        .rounded(metrics.radius_md())
+        .rounded(metrics.radius_lg())
         .border_1()
         .border_color(cx.theme().border)
-        .bg(cx.theme().popover)
-        .py(metrics.space_xxs())
+        .bg(popover_bg)
+        .shadow_lg()
+        .p(metrics.space_xs())
         .flex()
         .flex_col()
-        .children(rows.into_iter().enumerate().map(move |(ix, (name, detail))| {
+        .gap(gpui::px(2.0))
+        .children(rows.into_iter().enumerate().map(move |(ix, row)| {
             let pick_entity = entity.clone();
-            let pick_name = name.clone();
+            let (pick_name, primary_text, subtitle, avatar_el) = match row {
+                Row::All => (
+                    "all".to_string(),
+                    "all".to_string(),
+                    "Mention all members in this chat".to_string(),
+                    div()
+                        .size(gpui::px(36.0))
+                        .flex_shrink_0()
+                        .rounded_full()
+                        .bg(cx.theme().secondary)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(
+                            Icon::new(ProductIcon::Users)
+                                .size(metrics.icon())
+                                .text_color(cx.theme().muted_foreground),
+                        )
+                        .into_any_element(),
+                ),
+                Row::Member(m) => {
+                    let avatar = crate::components::Avatar::new(
+                        m.jid.clone(),
+                        &m.display,
+                        gpui::px(36.0),
+                    )
+                    .picture(m.avatar_key.clone(), media_cache.clone())
+                    .on(popover_bg)
+                    .into_any_element();
+                    (m.display.clone(), m.display, m.detail, avatar)
+                }
+            };
+            let is_highlighted = ix == 0;
             div()
                 .id(gpui::SharedString::from(format!("mention-pick-{ix}")))
                 .px(metrics.space_md())
-                .py(metrics.space_xs())
+                .py(metrics.space_sm())
+                .rounded(metrics.radius_md())
+                .when(is_highlighted, |el| el.bg(active_bg))
                 .flex()
                 .items_center()
-                .justify_between()
                 .gap(metrics.space_md())
                 .cursor_pointer()
                 .hover(move |s| s.bg(hover_bg))
@@ -994,21 +1051,32 @@ fn render_mention_popup(
                         view.insert_mention(&pick_name, window, cx);
                     });
                 })
+                .child(avatar_el)
                 .child(
                     div()
-                        .text_size(metrics.text_body())
-                        .font_weight(gpui::FontWeight::MEDIUM)
-                        .text_color(cx.theme().foreground)
-                        .child(format!("@{name}")),
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(gpui::px(1.0))
+                        .child(
+                            div()
+                                .text_size(metrics.text_body())
+                                .font_weight(gpui::FontWeight::MEDIUM)
+                                .text_color(cx.theme().foreground)
+                                .truncate()
+                                .child(primary_text),
+                        )
+                        .when(!subtitle.is_empty(), |el| {
+                            el.child(
+                                div()
+                                    .text_size(metrics.text_small())
+                                    .text_color(cx.theme().muted_foreground)
+                                    .truncate()
+                                    .child(subtitle),
+                            )
+                        }),
                 )
-                .when(!detail.is_empty(), |el| {
-                    el.child(
-                        div()
-                            .text_size(metrics.text_small())
-                            .text_color(cx.theme().muted_foreground)
-                            .child(detail),
-                    )
-                })
         }))
 }
 
