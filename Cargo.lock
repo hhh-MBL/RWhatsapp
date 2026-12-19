@@ -6795,7 +6795,7 @@ dependencies = [
 
 [[package]]
 name = "oxidezap-gui"
-version = "0.4.19"
+version = "0.4.20"
 dependencies = [
  "anyhow",
  "block2 0.6.2",

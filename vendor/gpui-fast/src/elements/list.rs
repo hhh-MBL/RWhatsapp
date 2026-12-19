@@ -596,9 +596,16 @@ impl ListState {
 
     /// Scroll the list by a vertical pixel delta using the same clamping,
     /// bottom-anchor re-engagement, scroll handler, and invalidation path as
-    /// wheel input. Returns `true` if the scroll offset actually moved.
-    pub fn scroll_pixels(&self, delta_y: Pixels, window: &mut Window, cx: &mut App) -> bool {
-        let current_view = window.current_view();
+    /// wheel input. Takes `current_view` explicitly so it is safe to call from
+    /// `Window::on_next_frame` callbacks outside a view render/paint pass.
+    /// Returns `true` if the scroll offset actually moved.
+    pub fn scroll_pixels(
+        &self,
+        delta_y: Pixels,
+        current_view: EntityId,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> bool {
         let (scroll_top, height, before_px) = {
             let state = self.0.borrow();
             if state.reset || delta_y == px(0.) {
@@ -607,9 +614,29 @@ impl ListState {
             let Some(bounds) = state.last_layout_bounds else {
                 return false;
             };
-            let scroll_top = state.logical_scroll_top();
+            let height = bounds.size.height;
+            let padding = state.last_padding.unwrap_or_default();
+            let scroll_max =
+                (state.items.summary().height + padding.top + padding.bottom - height).max(px(0.));
+            let logical = state.logical_scroll_top();
+            let raw_px = state.scroll_top(&logical);
+            // When anchored at the bottom (`item_ix == count`), `logical_scroll_top()`
+            // maps to `total_height` rather than the viewport's top (`scroll_max`).
+            // Clamp to `scroll_max` so scrolling upward moves immediately with no dead zone.
+            let scroll_top = if raw_px > scroll_max {
+                let (start, ..) =
+                    state
+                        .items
+                        .find::<ListItemSummary, _>((), &Height(scroll_max), Bias::Right);
+                ListOffset {
+                    item_ix: start.count,
+                    offset_in_item: scroll_max - start.height,
+                }
+            } else {
+                logical
+            };
             let before_px = state.scroll_top(&scroll_top);
-            (scroll_top, bounds.size.height, before_px)
+            (scroll_top, height, before_px)
         };
         self.0.borrow_mut().scroll(
             &scroll_top,

@@ -142,18 +142,23 @@ impl SmoothScrollState {
     }
 }
 
-fn schedule_smooth_scroll(smooth: SmoothScrollState, state: ListState, window: &mut Window) {
+fn schedule_smooth_scroll(
+    smooth: SmoothScrollState,
+    state: ListState,
+    current_view: gpui::EntityId,
+    window: &mut Window,
+) {
     window.on_next_frame(move |window, cx| {
         let Some(delta) = smooth.step() else {
             return;
         };
-        let moved = state.scroll_pixels(px(delta), window, cx);
+        let moved = state.scroll_pixels(px(delta), current_view, window, cx);
         if !moved {
             smooth.reset();
             return;
         }
         if smooth.0.borrow().animating {
-            schedule_smooth_scroll(smooth, state, window);
+            schedule_smooth_scroll(smooth, state, current_view, window);
         }
     });
 }
@@ -315,6 +320,7 @@ pub fn render_message_list(
                 move |_, hitbox, window, _| {
                     let wheel_smooth = wheel_smooth.clone();
                     let wheel_state = wheel_state.clone();
+                    let current_view = window.current_view();
                     window.on_mouse_event(
                         move |event: &gpui::ScrollEvent, phase, window, cx| {
                             if phase == gpui::DispatchPhase::Capture
@@ -332,6 +338,7 @@ pub fn render_message_list(
                                     schedule_smooth_scroll(
                                         wheel_smooth.clone(),
                                         wheel_state.clone(),
+                                        current_view,
                                         window,
                                     );
                                 }
@@ -932,6 +939,84 @@ mod typing_tests {
         assert!(
             size_peak > size_rest,
             "dot should pulse slightly larger on landing ({size_peak} vs {size_rest})"
+        );
+    }
+
+    #[gpui::test]
+    fn smooth_scroll_next_frame_moves_list_without_panicking(cx: &mut gpui::TestAppContext) {
+        use gpui::{
+            IntoElement as _, ListAlignment, ListState, ParentElement as _, Render, Styled as _,
+            canvas, div, list, px,
+        };
+        use super::{SmoothScrollState, schedule_smooth_scroll};
+
+        struct ScrollView {
+            state: ListState,
+            smooth: SmoothScrollState,
+            scheduled: bool,
+        }
+        impl Render for ScrollView {
+            fn render(
+                &mut self,
+                _window: &mut gpui::Window,
+                _cx: &mut gpui::Context<Self>,
+            ) -> impl gpui::IntoElement {
+                let state = self.state.clone();
+                let smooth = self.smooth.clone();
+                let trigger = !self.scheduled;
+                if trigger {
+                    self.scheduled = true;
+                }
+                div()
+                    .size_full()
+                    .child(
+                        list(state.clone(), |ix, _, _| {
+                            div().h(px(40.0)).child(format!("row {ix}")).into_any_element()
+                        })
+                        .size_full(),
+                    )
+                    .child(canvas(
+                        |_, _, _| (),
+                        move |_, _, window, _| {
+                            if trigger {
+                                let view = window.current_view();
+                                if smooth.queue_delta(100.0) {
+                                    schedule_smooth_scroll(
+                                        smooth.clone(),
+                                        state.clone(),
+                                        view,
+                                        window,
+                                    );
+                                }
+                            }
+                        },
+                    ))
+                    .into_any_element()
+            }
+        }
+
+        let handle = cx.open_window(gpui::size(px(300.0), px(200.0)), |_, _| ScrollView {
+            state: ListState::new(30, ListAlignment::Bottom, px(100.0)),
+            smooth: SmoothScrollState::new(),
+            scheduled: false,
+        });
+        let view = cx.read(|cx| handle.entity(cx).unwrap());
+        let mut window = gpui::VisualTestContext::from_window(handle.into(), cx);
+        let state = window.read(|cx| view.read(cx).state.clone());
+
+        window.draw(
+            gpui::point(px(0.0), px(0.0)),
+            gpui::size(px(300.0), px(200.0)),
+            |_, _| view.clone().into_any_element(),
+        );
+        // Drain the queued on_next_frame callback via simulate_next_frame (outside
+        // any view render/paint pass, matching the exact production crash path).
+        let ran = window.update(|window, cx| window.simulate_next_frame(cx));
+        assert_eq!(ran, 1, "expected smooth scroll next-frame callback to run");
+        let after = state.logical_scroll_top();
+        assert!(
+            after.item_ix < 25 || (after.item_ix == 25 && after.offset_in_item < px(0.0)),
+            "expected smooth scroll to move upward from bottom viewport top (row 25): after={after:?}"
         );
     }
 }
