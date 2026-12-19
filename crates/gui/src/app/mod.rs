@@ -1129,6 +1129,9 @@ pub struct WhatsAppApp {
     /// Cache of message list data per chat to avoid expensive recomputation on every render.
     /// Key is the chat JID, value is the cached data.
     message_list_cache: RefCell<HashMap<String, MessageListCache>>,
+    /// Deferred jump target (chat JID, message ID, remaining page fetches)
+    /// when jumping to a pinned/quoted message outside the loaded window.
+    pending_jump_message: Option<(String, String, u8)>,
     /// Cache of chat list data to avoid recomputation on every render.
     chat_list_cache: RefCell<Option<ChatListCache>>,
     /// How many times the chat cache has been invalidated. See
@@ -1816,6 +1819,7 @@ impl WhatsAppApp {
             decoded_images: RefCell::new(IndexMap::new()),
             sticker_validation: RefCell::new(IndexMap::new()),
             message_list_cache: RefCell::new(HashMap::new()),
+            pending_jump_message: None,
             chat_list_cache: RefCell::new(None),
             chat_cache_version: std::cell::Cell::new(0),
             destination: Destination::default(),
@@ -1880,9 +1884,7 @@ impl WhatsAppApp {
     }
 
     pub fn pinned_message_for(&self, chat_jid: &str) -> Option<PinnedMessage> {
-        let mut pinned = self.pinned_messages.get(chat_jid).cloned().or_else(|| {
-            load_pinned_messages().remove(chat_jid)
-        })?;
+        let mut pinned = self.pinned_messages.get(chat_jid).cloned()?;
         // Resolve the real message text & sender if the message is loaded in this chat.
         if let Some(chat) = self.find_chat(chat_jid)
             && let Some(msg) = chat.messages.iter().find(|m| m.id == pinned.message_id)
@@ -4707,7 +4709,9 @@ impl WhatsAppApp {
         };
         // A read receipt is also the peer telling us they opened the chat,
         // which clears our own unread state for the messages named.
-        let read = if status.is_read() {
+        // In groups, one participant's read receipt does not mark an outgoing
+        // message as read by everyone.
+        let read = if effective_status.is_read() {
             chat.mark_messages_as_read(&message_ids)
         } else {
             0

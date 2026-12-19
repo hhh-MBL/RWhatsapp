@@ -449,6 +449,15 @@ impl WhatsAppApp {
         }
     }
 
+    pub(super) fn timeline_paging_state(&self, jid: &str, cx: &App) -> Paging {
+        self.pages
+            .read(cx)
+            .timelines
+            .get(jid)
+            .cloned()
+            .unwrap_or_default()
+    }
+
     /// Ask for the page before the one this conversation is showing.
     ///
     /// The reader is near the top of what has been drawn; whether there *is*
@@ -597,7 +606,12 @@ impl WhatsAppApp {
         // here rebuilt the rows and re-measured the timeline from scratch
         // every time a receipt landed.
         if !moved {
-            if jid == oxidezap_core::STATUS_BROADCAST_JID {
+            if jid == oxidezap_core::STATUS_BROADCAST_JID
+                || self
+                    .pending_jump_message
+                    .as_ref()
+                    .is_some_and(|(pending_chat, _, _)| pending_chat == &jid)
+            {
                 cx.notify();
             }
             return;

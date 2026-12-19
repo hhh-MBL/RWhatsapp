@@ -44,6 +44,14 @@ async fn group_receipts_track_per_user_state() {
     assert_eq!(receipts.len(), 1);
     assert_eq!(receipts[0].user_jid, jid(alice));
     assert_eq!(receipts[0].status, MessageStatus::Read);
+    // A single participant reading a group message must not mark the whole
+    // message row as Read (blue ticks) for everyone in the group.
+    let msg = chat_store
+        .message(&group, "OUT-G")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(msg.status, MessageStatus::Delivered);
 }
 
 /// A fresh LID-only thread has no counterpart to fall back to, so the direct

@@ -436,7 +436,13 @@ fn render_media_placeholder(
 }
 
 /// One decoded video frame, filling the player's box.
-fn render_video_frame(frame: Arc<RenderImage>, width: f32, height: f32) -> gpui::AnyElement {
+fn render_video_frame(
+    frame: Arc<RenderImage>,
+    width: f32,
+    height: f32,
+    cover: bool,
+    round: bool,
+) -> gpui::AnyElement {
     div()
         .w_full()
         .h_full()
@@ -444,7 +450,12 @@ fn render_video_frame(frame: Arc<RenderImage>, width: f32, height: f32) -> gpui:
             img(crate::video::video_image(frame))
                 .w(px(width))
                 .h(px(height))
-                .object_fit(ObjectFit::Contain),
+                .object_fit(if cover {
+                    ObjectFit::Cover
+                } else {
+                    ObjectFit::Contain
+                })
+                .when(round, Styled::rounded_full),
         )
         .into_any_element()
 }
@@ -654,7 +665,7 @@ fn render_document_placeholder(
                     parts::one_line()
                         .text_size(metrics.text_secondary())
                         .text_color(cx.theme().foreground)
-                        .child(name.clone()),
+                        .child(bidi_filename(&name)),
                 )
                 .child(
                     div()
@@ -678,24 +689,30 @@ fn render_document_placeholder(
                 .unwrap_or_else(|| "document".to_string());
             let save_entity = entity.clone();
             let save_id = message_id.clone();
-            let row = row.child(
-                parts::icon_button(
-                    SharedString::from(format!("save-{message_id}")),
-                    Icon::new(IconName::ArrowDown).size(metrics.icon_small()),
-                    crate::tr!(SaveToDownloads),
-                    metrics.icon_button(),
+            let show_save = !(crate::platform::download::SUPPORTS_SAVED_FILE_ACTIONS
+                && saved_document_path.is_some());
+            let row = if show_save {
+                row.child(
+                    parts::icon_button(
+                        SharedString::from(format!("save-{message_id}")),
+                        Icon::new(IconName::ArrowDown).size(metrics.icon_small()),
+                        crate::tr!(SaveToDownloads),
+                        metrics.icon_button(),
+                    )
+                    .disabled(is_downloading)
+                    .when(!is_downloading, |button| button.cursor_pointer())
+                    .on_click(move |_, _window, cx| {
+                        let msg_id = save_id.clone();
+                        let name = file_name.clone();
+                        let dl = dl.clone();
+                        save_entity.update(cx, |app, cx| {
+                            app.download_document(msg_id, name, dl, cx);
+                        });
+                    }),
                 )
-                .disabled(is_downloading)
-                .when(!is_downloading, |button| button.cursor_pointer())
-                .on_click(move |_, _window, cx| {
-                    let msg_id = save_id.clone();
-                    let name = file_name.clone();
-                    let dl = dl.clone();
-                    save_entity.update(cx, |app, cx| {
-                        app.download_document(msg_id, name, dl, cx);
-                    });
-                }),
-            );
+            } else {
+                row
+            };
             let row = if crate::platform::download::SUPPORTS_SAVED_FILE_ACTIONS {
                 if saved_document_path.is_some() {
                     let id = message_id.clone();
@@ -736,6 +753,19 @@ fn render_document_placeholder(
         }
         None => row.into_any_element(),
     }
+}
+
+/// Keep RTL document stems readable while pinning `.ext` to the right edge.
+fn bidi_filename(name: &str) -> String {
+    if crate::components::text_direction::is_rtl(name)
+        && let Some((stem, ext)) = name.rsplit_once('.')
+        && !ext.is_empty()
+        && ext.len() <= 4
+        && ext.chars().all(|c| c.is_ascii_alphanumeric())
+    {
+        return format!("\u{2068}{stem}\u{2069}\u{200E}.{ext}");
+    }
+    name.to_owned()
 }
 
 /// The uppercase extension, when the name has a short, plausible one.
@@ -797,11 +827,18 @@ fn render_video_player(
         frame: video_frame,
         poster,
     } = video;
-    let (display_w, display_h) = scale_media_dimensions(
-        media_content.width.unwrap_or(300),
-        media_content.height.unwrap_or(200),
-        max_media_size,
-    );
+    let is_video_note = media_content.is_video_note;
+    let metrics = cx.product().metrics;
+    let (display_w, display_h) = if is_video_note {
+        let diameter = f32::from(metrics.video_note_size()).min(max_media_size);
+        (diameter, diameter)
+    } else {
+        scale_media_dimensions(
+            media_content.width.unwrap_or(300),
+            media_content.height.unwrap_or(200),
+            max_media_size,
+        )
+    };
 
     let button_id: SharedString = format!("video-{}", message_id).into();
     let state = video_player_state.unwrap_or(VideoPlayerState::Idle);
@@ -813,13 +850,23 @@ fn render_video_player(
     let is_error = state.is_error();
     let scrim = parts::scrim(cx);
     let on_scrim = parts::on_scrim(cx);
-    let metrics = cx.product().metrics;
+    let duration_label = is_video_note
+        .then_some(media_content.duration_secs)
+        .flatten()
+        .map(oxidezap_core::format_duration);
 
     div()
         .relative()
         .w(px(display_w))
         .h(px(display_h))
-        .rounded(cx.product().metrics.radius_sm())
+        .when(is_video_note, |el| {
+            el.rounded_full().border_2().border_color(if is_playing {
+                cx.theme().primary
+            } else {
+                cx.theme().border
+            })
+        })
+        .when(!is_video_note, |el| el.rounded(metrics.radius_sm()))
         .overflow_hidden()
         .child(
             // Frame is a pre-decoded RGBA `RenderImage`; render with the
@@ -831,7 +878,7 @@ fn render_video_player(
             // file arrives: `adopt_full_bytes` then puts the MP4 in `data`,
             // and a decoded frame is the only picture left to draw.
             if let Some(frame) = video_frame.clone().filter(|_| is_playing || is_paused) {
-                render_video_frame(frame, display_w, display_h)
+                render_video_frame(frame, display_w, display_h, is_video_note, is_video_note)
             } else if let Some(cached) = poster {
                 // The poster, decoded once. Rebuilding it from the bytes
                 // clones the whole buffer and hashes every byte of it to name
@@ -843,25 +890,35 @@ fn render_video_player(
                         img(cached.source(false))
                             .w(px(display_w))
                             .h(px(display_h))
-                            .object_fit(gpui::ObjectFit::Contain)
-                            .rounded(cx.product().metrics.radius_lg()),
+                            .object_fit(if is_video_note {
+                                gpui::ObjectFit::Cover
+                            } else {
+                                gpui::ObjectFit::Contain
+                            })
+                            .when(is_video_note, Styled::rounded_full)
+                            .when(!is_video_note, |el| el.rounded(metrics.radius_lg())),
                     )
                     .into_any_element()
             } else if let Some(format) = still_image_format(&media_content) {
+                let image = Image::from_bytes(format, Arc::unwrap_or_clone(media_content.data));
                 div()
                     .w_full()
                     .h_full()
-                    .child(render_image_from_bytes(
-                        media_content.data,
-                        format,
-                        display_w,
-                        display_h,
-                        cx.product().metrics.radius_lg(),
-                        false,
-                    ))
+                    .child(
+                        img(RetainedImage::new(image).source(false))
+                            .w(px(display_w))
+                            .h(px(display_h))
+                            .object_fit(if is_video_note {
+                                gpui::ObjectFit::Cover
+                            } else {
+                                gpui::ObjectFit::Contain
+                            })
+                            .when(is_video_note, Styled::rounded_full)
+                            .when(!is_video_note, |el| el.rounded(metrics.radius_lg())),
+                    )
                     .into_any_element()
             } else if let Some(frame) = video_frame {
-                render_video_frame(frame, display_w, display_h)
+                render_video_frame(frame, display_w, display_h, is_video_note, is_video_note)
             } else {
                 div()
                     .w_full()
@@ -878,6 +935,28 @@ fn render_video_player(
                     .into_any_element()
             },
         )
+        .when_some(duration_label, |el, label| {
+            el.child(
+                div()
+                    .absolute()
+                    .bottom(px(10.0))
+                    .left_0()
+                    .right_0()
+                    .flex()
+                    .justify_center()
+                    .child(
+                        div()
+                            .px(px(7.0))
+                            .py(px(1.0))
+                            .rounded_full()
+                            .bg(scrim.opacity(0.60))
+                            .text_size(metrics.chat_timestamp_size())
+                            .line_height(metrics.chat_timestamp_line_height())
+                            .text_color(on_scrim)
+                            .child(label),
+                    ),
+            )
+        })
         .child(
             div()
                 .absolute()
@@ -891,7 +970,7 @@ fn render_video_player(
                 // was near-black on near-black the moment the light preset
                 // existed — and the wash itself was a literal colour, which
                 // is the same mistake one layer down.
-                .bg(scrim.opacity(0.4))
+                .bg(scrim.opacity(if is_video_note { 0.25 } else { 0.4 }))
                 .when(is_playing, |el| el.bg(scrim.opacity(0.)))
                 .child(if is_loading {
                     div()
@@ -901,13 +980,15 @@ fn render_video_player(
                         .flex()
                         .justify_center()
                         .items_center()
-                        .child(div().text_color(on_scrim).text_sm().child(
-                            if state == VideoPlayerState::Downloading {
-                                "↓"
+                        .child(
+                            Icon::new(if state == VideoPlayerState::Downloading {
+                                IconName::ArrowDown
                             } else {
-                                "⏳"
-                            },
-                        ))
+                                IconName::LoaderCircle
+                            })
+                            .size(metrics.icon())
+                            .text_color(on_scrim),
+                        )
                         .into_any_element()
                 } else if is_error {
                     // toggle_video's Error arm restarts the download; without
@@ -1392,6 +1473,15 @@ mod tests {
         // A sender that omits the length still sends a downloadable document;
         // it just cannot promise what it will cost.
         assert_eq!(format_bytes(0), None);
+    }
+
+    #[test]
+    fn rtl_filenames_keep_extension_pinned_right() {
+        assert_eq!(
+            super::bidi_filename("מיני הפקות קונצרטה לשמונה.docx"),
+            "\u{2068}מיני הפקות קונצרטה לשמונה\u{2069}\u{200E}.docx"
+        );
+        assert_eq!(super::bidi_filename("report.pdf"), "report.pdf");
     }
 }
 

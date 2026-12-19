@@ -247,6 +247,16 @@ pub(super) fn advance_status(
     msg_id: &str,
     status: i32,
 ) -> QueryResult<bool> {
+    // In a group chat, one participant reading/playing a message must not mark
+    // the message row itself as Read/Played for everyone; per-participant rows
+    // in `message_receipts` still record each individual Read/Played instant.
+    let status = if chat.ends_with("@g.us")
+        && status > wa::web_message_info::Status::DELIVERY_ACK as i32
+    {
+        wa::web_message_info::Status::DELIVERY_ACK as i32
+    } else {
+        status
+    };
     let updated = diesel::update(
         message_row(device_id, chat, msg_id).filter(
             schema::messages::from_me

@@ -29,14 +29,40 @@ impl WhatsAppApp {
         let Some(chat) = self.selected_chat_data() else {
             return;
         };
+        let chat_jid = chat.jid.clone();
         let Some(position) = chat.messages.iter().position(|m| m.id == message_id) else {
-            debug!("quoted message {message_id} is outside the loaded window");
+            debug!("quoted/pinned message {message_id} is outside the loaded window");
+            let state = self.timeline_paging_state(&chat_jid, cx);
+            if matches!(
+                state,
+                super::paging::Paging::Done { .. } | super::paging::Paging::Stalled { .. }
+            ) {
+                self.pending_jump_message = None;
+                self.notify_user(
+                    "That message is not in local history.",
+                    crate::app::notices::Tone::Info,
+                    cx,
+                );
+                return;
+            }
+            self.pending_jump_message = Some((chat_jid.clone(), message_id.to_string(), 12));
+            if matches!(state, super::paging::Paging::Unasked) {
+                self.ensure_timeline_page(&chat_jid, cx);
+            } else {
+                self.want_older_messages(&chat_jid, cx);
+            }
+            self.notify_user(
+                "Loading older messages to find that message…",
+                crate::app::notices::Tone::Info,
+                cx,
+            );
             return;
         };
+        self.pending_jump_message = None;
         // Timeline coordinates, not message coordinates: dividers and the
         // typing row are items too, so the two indices diverge.
         let cache = self.message_list_cache.borrow();
-        let item_ix = cache.get(&chat.jid).and_then(|cache| {
+        let item_ix = cache.get(&chat_jid).and_then(|cache| {
             cache.items.iter().position(
                 |item| matches!(item, TimelineItem::Message { ix, .. } if *ix == position),
             )
@@ -46,6 +72,53 @@ impl WhatsAppApp {
         if let Some(item_ix) = item_ix {
             self.message_list.scroll_to_reveal_item(item_ix);
             cx.notify();
+        }
+    }
+
+    /// Continue or complete a deferred pinned/quoted message jump once the
+    /// active conversation's timeline cache has been rebuilt.
+    pub(crate) fn resolve_pending_jump(
+        &mut self,
+        open_chat: Option<&str>,
+        cache: Option<&MessageListCache>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((pending_chat, pending_id, remaining)) = self.pending_jump_message.clone() else {
+            return;
+        };
+        if open_chat != Some(pending_chat.as_str()) {
+            self.pending_jump_message = None;
+            return;
+        }
+        let position = self
+            .find_chat(&pending_chat)
+            .and_then(|chat| chat.messages.iter().position(|m| m.id == pending_id));
+        if let Some(position) = position {
+            let item_ix = cache.and_then(|cache| {
+                cache.items.iter().position(
+                    |item| matches!(item, TimelineItem::Message { ix, .. } if *ix == position),
+                )
+            });
+            if let Some(item_ix) = item_ix {
+                self.pending_jump_message = None;
+                self.message_list.scroll_to_reveal_item(item_ix);
+            }
+            return;
+        }
+        match self.timeline_paging_state(&pending_chat, cx) {
+            super::paging::Paging::Loading { .. } => {}
+            super::paging::Paging::More(_) if remaining > 0 => {
+                self.pending_jump_message = Some((pending_chat.clone(), pending_id, remaining - 1));
+                self.want_older_messages(&pending_chat, cx);
+            }
+            _ => {
+                self.pending_jump_message = None;
+                self.notify_user(
+                    "Could not find that message in loaded history.",
+                    crate::app::notices::Tone::Info,
+                    cx,
+                );
+            }
         }
     }
 

@@ -236,6 +236,9 @@ pub struct MediaContent {
     /// Whether this is an animated sticker or a video marked for GIF playback.
     #[serde(default, skip_serializing_if = "is_false")]
     pub is_animated: bool,
+    /// Whether this video is a circular video note (`ptv_message`).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub is_video_note: bool,
     /// Duration in seconds (for audio/video)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration_secs: Option<u32>,
@@ -280,6 +283,7 @@ impl MediaContent {
             file_name: None,
             downloadable: None,
             is_animated: false,
+            is_video_note: false,
             duration_secs: None,
             data_is_preview: false,
             waveform: None,

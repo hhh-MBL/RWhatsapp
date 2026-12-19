@@ -110,7 +110,8 @@ impl RenderOnce for Avatar {
         let group = self.badge == Some(Badge::Group);
         let (top, bottom, ink) = if product.palette.is_dark() {
             let (bg, fg) = if group {
-                (0x33281e, 0xffd27c)
+                // Match Official WhatsApp Desktop dark mode group silhouette.
+                (0x103529, 0x21c063)
             } else {
                 (0x0b3035, 0x4bc6b5)
             };

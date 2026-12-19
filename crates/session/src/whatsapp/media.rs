@@ -352,6 +352,7 @@ pub(super) fn media_of(msg: &wa::Message, fetched: Option<Vec<u8>>) -> Option<Me
             .with_caption(video.caption.clone())
             .with_download(downloadable);
         media.is_animated = video.gif_playback == Some(true);
+        media.is_video_note = msg.ptv_message.is_set();
         return Some(media);
     }
 
@@ -764,6 +765,7 @@ mod tests {
 
         let media = media_of(&message, None).expect("ptv metadata");
         assert_eq!(media.media_type, MediaType::Video);
+        assert!(media.is_video_note, "ptv_message must set is_video_note");
         assert_eq!(media.data.as_slice(), [6]);
     }
 

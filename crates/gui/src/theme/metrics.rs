@@ -548,9 +548,11 @@ tokens! {
     media_max_size = scaled(330.0);
     media_max_size_compact = scaled(280.0);
 
-    /// A sticker's square canvas, independent of encoded or declared size.
-    /// Retains the existing 300px nominal media size at the reference rem.
-    sticker_size = scaled(300.0);
+    /// A sticker's square canvas, matching Official WhatsApp Desktop (~140px).
+    sticker_size = scaled(140.0);
+
+    /// Diameter of a circular video note (PTV).
+    video_note_size = scaled(220.0);
 
     // ---- other --------------------------------------------------------
 

@@ -242,7 +242,13 @@ fn preview_for(
         prefix: prefix_for(chat, last),
         glyph: last.media.as_ref().map(|m| PreviewGlyph::of(&m.media_type)),
         text: body_for(last),
-        status: last.delivery_in(is_own_number),
+        status: last.delivery_in(is_own_number).map(|s| {
+            if chat.is_group && matches!(s, MessageStatus::Read | MessageStatus::Played) {
+                MessageStatus::Delivered
+            } else {
+                s
+            }
+        }),
     }
 }
 

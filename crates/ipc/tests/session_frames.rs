@@ -198,6 +198,7 @@ fn an_omitted_field_comes_back_as_what_it_was() {
         file_name: None,
         downloadable: None,
         is_animated: true,
+        is_video_note: true,
         duration_secs: Some(3),
         data_is_preview: true,
         waveform: None,

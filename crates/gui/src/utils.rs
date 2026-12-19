@@ -138,8 +138,7 @@ pub fn format_date_divider(timestamp: &DateTime<Utc>) -> String {
                     "%d %b %Y"
                 },
             )
-            .to_string()
-            .to_uppercase(),
+            .to_string(),
     }
 }
 

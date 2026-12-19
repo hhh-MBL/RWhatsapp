@@ -100,12 +100,25 @@ pub(super) fn stored_to_chat_message(stored: oxidezap_chat_store::StoredMessage)
         (None, _) if media.is_some() => String::new(),
         (None, _) => oxidezap_chat_store::message_fallback(&stored.kind).to_owned(),
     };
-    // Outgoing ticks come from the stored delivery status; incoming default
+    // Outgoing ticks come from the stored delivery state; incoming default
     // to read and load_history un-reads the chat's unread tail (per-incoming
     // read state lives on the chat cursor, not the row).
+    // Older builds persisted `Read`/`Played` on a group message row after the
+    // first single participant's receipt, so clamp outgoing group rows back to
+    // `Delivered` until group-wide read aggregation is tracked.
+    let effective_stored_status = if stored.from_me
+        && stored.chat_jid.is_group()
+        && matches!(
+            stored.status,
+            oxidezap_chat_store::MessageStatus::Read | oxidezap_chat_store::MessageStatus::Played
+        ) {
+        oxidezap_chat_store::MessageStatus::Delivered
+    } else {
+        stored.status
+    };
     let is_read = if stored.from_me || stored.chat_jid.is_status_broadcast() {
         matches!(
-            stored.status,
+            effective_stored_status,
             oxidezap_chat_store::MessageStatus::Read | oxidezap_chat_store::MessageStatus::Played
         )
     } else {
@@ -143,8 +156,10 @@ pub(super) fn stored_to_chat_message(stored: oxidezap_chat_store::StoredMessage)
         // The store has tracked the real delivery state all along; the UI used
         // to flatten it to a bool and lose the delivered/read distinction that
         // the second tick exists to show.
-        status: if stored.from_me || stored.status == oxidezap_chat_store::MessageStatus::Played {
-            store_status(stored.status)
+        status: if stored.from_me
+            || effective_stored_status == oxidezap_chat_store::MessageStatus::Played
+        {
+            store_status(effective_stored_status)
         } else {
             MessageStatus::default()
         },
@@ -653,5 +668,20 @@ mod business_tests {
         assert_eq!(messages[0].content, "Group membership changed");
         assert!(messages[0].is_read);
         assert!(messages[0].system.is_some());
+    }
+    #[test]
+    fn outgoing_group_read_or_played_clamps_to_delivered() {
+        for status in [
+            oxidezap_chat_store::MessageStatus::Read,
+            oxidezap_chat_store::MessageStatus::Played,
+        ] {
+            let mut row = tests::stored_poll_creation();
+            row.chat_jid = "120363000000000000@g.us".parse().unwrap();
+            row.from_me = true;
+            row.status = status;
+            let projected = stored_to_chat_message(row);
+            assert_eq!(projected.status, MessageStatus::Delivered);
+            assert!(!projected.is_read);
+        }
     }
 }

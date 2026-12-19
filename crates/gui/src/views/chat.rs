@@ -134,6 +134,7 @@ pub fn render_connected_view(
     let message_cache = open_chat
         .as_ref()
         .map(|jid| app.get_message_list_cache(jid, typing.clone(), layout, cx));
+    app.resolve_pending_jump(open_chat.as_deref(), message_cache.as_ref(), cx);
     if let Some(summary) = &typing {
         let is_group_chat = open_chat
             .as_deref()
@@ -860,6 +861,9 @@ fn render_chat_area(
                 let pinned_banner = pinned_message.map(|pinned| {
                     let unpin_entity = entity.clone();
                     let unpin_jid = chat.jid.clone();
+                    let jump_entity = entity.clone();
+                    let jump_id = pinned.message_id;
+                    let hover_bg = cx.theme().list_hover;
                     let is_rtl = crate::components::text_direction::is_rtl(&pinned.preview);
                     let preview_text = if is_rtl {
                         format!("\u{2068}{}\u{2069}", pinned.preview)
@@ -876,8 +880,15 @@ fn render_chat_area(
                         .gap(metrics.space_md())
                         .px(metrics.space_lg())
                         .bg(cx.theme().sidebar)
+                        .hover(move |s| s.bg(hover_bg))
                         .border_b_1()
                         .border_color(cx.theme().border)
+                        .cursor_pointer()
+                        .on_click(move |_, _window, cx| {
+                            jump_entity.update(cx, |app, cx| {
+                                app.jump_to_message(&jump_id, cx);
+                            });
+                        })
                         .child(
                             Icon::new(ProductIcon::Pin)
                                 .size(metrics.icon_small())
@@ -919,6 +930,7 @@ fn render_chat_area(
                                 .tooltip("Unpin message")
                                 .cursor_pointer()
                                 .on_click(move |_, _, cx| {
+                                    cx.stop_propagation();
                                     unpin_entity
                                         .update(cx, |app, cx| app.unpin_message(&unpin_jid, cx));
                                 }),

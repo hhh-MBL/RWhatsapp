@@ -156,7 +156,29 @@ pub fn render_message_bubble(
     let content = &props.text;
     let time: SharedString = format_time_local(&message.timestamp).into();
     let menu_message = message.clone();
-    let status = message.delivery_in(props.is_own_number);
+    let status = message.delivery_in(props.is_own_number).map(|s| {
+        if props.is_group
+            && matches!(
+                s,
+                oxidezap_core::MessageStatus::Read | oxidezap_core::MessageStatus::Played
+            )
+        {
+            oxidezap_core::MessageStatus::Delivered
+        } else {
+            s
+        }
+    });
+    let audio_status = if props.is_group
+        && message.is_from_me
+        && matches!(
+            message.status,
+            oxidezap_core::MessageStatus::Read | oxidezap_core::MessageStatus::Played
+        )
+    {
+        oxidezap_core::MessageStatus::Delivered
+    } else {
+        message.status
+    };
     let edited = message.edited && !message.revoked;
     let is_playing = props.playing_message_id.as_deref() == Some(message_id.as_str());
     let has_reactions = !message.reactions.is_empty();
@@ -183,6 +205,32 @@ pub fn render_message_bubble(
         .business
         .as_ref()
         .is_some_and(|card| !card.buttons.is_empty());
+    let is_standalone_sticker = message
+        .media
+        .as_ref()
+        .is_some_and(|m| m.media_type == oxidezap_core::MediaType::Sticker)
+        && content.is_empty()
+        && message.poll.is_none()
+        && message.quoted.is_none();
+    let is_standalone_video_note = message
+        .media
+        .as_ref()
+        .is_some_and(|m| m.media_type == oxidezap_core::MediaType::Video && m.is_video_note)
+        && content.is_empty()
+        && message.poll.is_none()
+        && message.quoted.is_none();
+    let failed = message.is_failed();
+    let is_frameless = (is_standalone_sticker || is_standalone_video_note) && !failed;
+    let is_overlay_meta = message.media.as_ref().is_some_and(|m| {
+        matches!(
+            m.media_type,
+            oxidezap_core::MediaType::Image
+                | oxidezap_core::MediaType::Video
+                | oxidezap_core::MediaType::Sticker
+        )
+    }) && content.is_empty()
+        && message.poll.is_none()
+        && message.quoted.is_none();
     let photo_width = message
         .media
         .as_ref()
@@ -193,12 +241,21 @@ pub fn render_message_bubble(
             )
         })
         .map(|m| {
-            let (w, _) = crate::utils::scale_media_dimensions(
-                m.width.unwrap_or(300),
-                m.height.unwrap_or(300),
-                layout.max_media_size(),
-            );
-            (gpui::px(w) + metrics.space_sm()).min(layout.max_bubble_width())
+            if m.is_video_note {
+                let d = f32::from(metrics.video_note_size()).min(layout.max_media_size());
+                if is_standalone_video_note {
+                    gpui::px(d).min(layout.max_bubble_width())
+                } else {
+                    (gpui::px(d) + metrics.space_sm()).min(layout.max_bubble_width())
+                }
+            } else {
+                let (w, _) = crate::utils::scale_media_dimensions(
+                    m.width.unwrap_or(300),
+                    m.height.unwrap_or(300),
+                    layout.max_media_size(),
+                );
+                (gpui::px(w) + metrics.space_sm()).min(layout.max_bubble_width())
+            }
         });
     let card_width = if has_choices {
         Some(metrics.business_card_width())
@@ -213,7 +270,6 @@ pub fn render_message_bubble(
         .unwrap_or(layout.max_bubble_width())
         .min(layout.max_bubble_width());
     let retry_id = message_id.clone();
-    let failed = message.is_failed();
     // Whether there is anything to send again — which is not the same
     // question as whether the send failed, and drawing the button off the
     // latter offered a retry that had nothing to put on the wire.
@@ -353,7 +409,7 @@ pub fn render_message_bubble(
                 .when(is_from_me, |el| el.items_end())
                 .when(!is_from_me, |el| el.items_start())
                 .relative()
-                .when(props.starts_run, |el| {
+                .when(props.starts_run && !is_frameless, |el| {
                     let width = metrics.bubble_tail_width();
                     let tail = gpui::canvas(
                         |_, _, _| (),
@@ -391,23 +447,26 @@ pub fn render_message_bubble(
                         // with an unbreakable token, a URL, or a caption, it
                         // is painted inside the bubble or not at all.
                         .overflow_hidden()
-                        .px(metrics.bubble_padding_x())
-                        .py(metrics.space_sm())
-                        .when(photo_width.is_some(), |el| el.p(metrics.space_sm() * 0.5))
-                        .when(message.quoted.is_some() && photo_width.is_none(), |el| {
-                            el.p(metrics.space_xs())
+                        .when(!is_frameless, |el| {
+                            el.px(metrics.bubble_padding_x())
+                                .py(metrics.space_sm())
+                                .when(photo_width.is_some(), |el| el.p(metrics.space_sm() * 0.5))
+                                .when(message.quoted.is_some() && photo_width.is_none(), |el| {
+                                    el.p(metrics.space_xs())
+                                })
+                                // WhatsApp bubble silhouette: first bubble in a run has a sharp
+                                // top-trailing (outgoing) or top-leading (incoming) tail corner.
+                                .rounded(metrics.radius_sm())
+                                .when(props.starts_run, |el| {
+                                    if is_from_me {
+                                        el.rounded_tr(metrics.radius_bubble_tail())
+                                    } else {
+                                        el.rounded_tl(metrics.radius_bubble_tail())
+                                    }
+                                })
+                                .bg(bubble_bg)
                         })
-                        // WhatsApp bubble silhouette: first bubble in a run has a sharp
-                        // top-trailing (outgoing) or top-leading (incoming) tail corner.
-                        .rounded(metrics.radius_sm())
-                        .when(props.starts_run, |el| {
-                            if is_from_me {
-                                el.rounded_tr(metrics.radius_bubble_tail())
-                            } else {
-                                el.rounded_tl(metrics.radius_bubble_tail())
-                            }
-                        })
-                        .bg(bubble_bg)
+                        .when(is_frameless, |el| el.p_0())
                         .when(failed, |el| el.border_1().border_color(cx.theme().danger))
                         .child(
                             v_flex()
@@ -417,6 +476,13 @@ pub fn render_message_bubble(
                                     let name_jid = message.sender.clone();
                                     div()
                                         .id(SharedString::from(format!("sender-name-{message_id}")))
+                                        .when(is_frameless, |el| {
+                                            el.self_start()
+                                                .px(metrics.space_sm())
+                                                .py(gpui::px(2.0))
+                                                .rounded(metrics.radius_sm())
+                                                .bg(bubble_bg)
+                                        })
                                         .text_size(metrics.text_small())
                                         .font_weight(gpui::FontWeight::SEMIBOLD)
                                         .text_color(sender_hue)
@@ -473,7 +539,7 @@ pub fn render_message_bubble(
                                             playback_speed: props.playback_speed,
                                             listened: audio::played_label(
                                                 message.is_from_me,
-                                                message.status,
+                                                audio_status,
                                             ),
                                             is_downloading: props.is_downloading,
                                             is_preparing: props.is_preparing,
@@ -484,54 +550,48 @@ pub fn render_message_bubble(
                                         cx,
                                     )
                                 })
-                                // Captionless photo/video: overlay timestamp on the bottom-right
-                                // corner of the media (1:1 with Official WhatsApp Desktop).
-                                .when(
-                                    message.media.as_ref().is_some_and(|m| {
-                                        matches!(
-                                            m.media_type,
-                                            oxidezap_core::MediaType::Image
-                                                | oxidezap_core::MediaType::Video
-                                        )
-                                    }) && content.is_empty()
-                                        && message.poll.is_none()
-                                        && message.quoted.is_none(),
-                                    |el| {
-                                        el.relative().child(
-                                            div()
-                                                .absolute()
-                                                .bottom(gpui::px(8.0))
-                                                .right(gpui::px(10.0))
-                                                .px(gpui::px(6.0))
-                                                .py(gpui::px(2.0))
-                                                .rounded(gpui::px(6.0))
-                                                .bg(gpui::black().opacity(0.48))
-                                                .child(render_meta(
-                                                    time.clone(),
-                                                    status,
-                                                    true,
-                                                    edited,
-                                                    props.is_starred,
-                                                    ids.edited.clone(),
-                                                    metrics,
-                                                    cx,
-                                                )),
-                                        )
-                                    },
-                                )
+                                // Captionless photo/video/sticker: overlay timestamp on the
+                                // bottom-right corner (1:1 with Official WhatsApp Desktop).
+                                .when(is_overlay_meta, |el| {
+                                    let overlay_bottom = if is_frameless {
+                                        gpui::px(4.0)
+                                    } else {
+                                        gpui::px(8.0)
+                                    };
+                                    let overlay_right = if is_frameless {
+                                        gpui::px(4.0)
+                                    } else {
+                                        gpui::px(10.0)
+                                    };
+                                    el.relative().child(
+                                        div()
+                                            .absolute()
+                                            .bottom(overlay_bottom)
+                                            .right(overlay_right)
+                                            .px(gpui::px(6.0))
+                                            .py(gpui::px(2.0))
+                                            .rounded(gpui::px(6.0))
+                                            .bg(parts::scrim(cx).opacity(if is_frameless {
+                                                0.60
+                                            } else {
+                                                0.48
+                                            }))
+                                            .child(render_meta(
+                                                time.clone(),
+                                                status,
+                                                true,
+                                                true,
+                                                edited,
+                                                props.is_starred,
+                                                ids.edited.clone(),
+                                                metrics,
+                                                cx,
+                                            )),
+                                    )
+                                })
                                 // Text and its trailing meta share one line
                                 // box, so a short message is a short bubble.
-                                .when(
-                                    !(message.media.as_ref().is_some_and(|m| {
-                                        matches!(
-                                            m.media_type,
-                                            oxidezap_core::MediaType::Image
-                                                | oxidezap_core::MediaType::Video
-                                        )
-                                    }) && content.is_empty()
-                                        && message.poll.is_none()
-                                        && message.quoted.is_none()),
-                                    |el| {
+                                .when(!is_overlay_meta, |el| {
                                         el.child(
                                             div()
                                                 .flex()
@@ -575,6 +635,7 @@ pub fn render_message_bubble(
                                                             time,
                                                             status,
                                                             is_from_me,
+                                                            false,
                                                             edited,
                                                             props.is_starred,
                                                             ids.edited.clone(),
@@ -840,10 +901,12 @@ pub fn render_message_bubble(
 }
 
 /// The time and, on our own messages, its tick.
+#[allow(clippy::too_many_arguments)]
 fn render_meta(
     time: SharedString,
     status: Option<oxidezap_core::MessageStatus>,
     is_from_me: bool,
+    on_scrim: bool,
     edited: bool,
     is_starred: bool,
     edited_id: SharedString,
@@ -851,9 +914,12 @@ fn render_meta(
     cx: &App,
 ) -> impl IntoElement + use<> {
     let product = cx.product();
+    // On a dark media scrim, always use light scrim ink regardless of preset.
     // On the sent bubble the muted ink is unreadable against the brand
     // colour, so the meta lifts out of the bubble's own hue instead.
-    let colour = if is_from_me {
+    let colour = if on_scrim {
+        parts::on_scrim(cx).opacity(0.92)
+    } else if is_from_me {
         if product.palette.is_dark() {
             gpui::hsla(0.0, 0.0, 1.0, 0.62)
         } else {
