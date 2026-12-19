@@ -904,6 +904,7 @@ impl WhatsAppApp {
             return;
         }
         let preview = downloadable.is_thumbnail;
+        let account_id = self.client.as_ref().map(|c| c.account().get());
         let download_rx = {
             let Some(client) = &self.client else {
                 warn!("Cannot download image: client is unavailable");
@@ -916,7 +917,24 @@ impl WhatsAppApp {
         self.image_downloads_in_flight.insert(message_id.clone());
         let account = MediaAccount::capture(self);
         cx.spawn(async move |entity: WeakEntity<Self>, cx| {
-            let result = download_with_timeout(download_rx).await;
+            let result = match download_with_timeout(download_rx).await {
+                Ok(data) => Ok(data),
+                Err(error)
+                    if user_initiated
+                        && is_expired_or_unreachable_cdn(&error.to_string()) =>
+                {
+                    if let (Some(account_id), Some(r_jid)) = (account_id, chat_jid.clone()) {
+                        match refresh_expired_media(account_id, r_jid, message_id.clone(), cx).await
+                        {
+                            Ok(bytes) => Ok(bytes),
+                            Err(_) => Err(error),
+                        }
+                    } else {
+                        Err(error)
+                    }
+                }
+                Err(error) => Err(error),
+            };
             let _ = entity.update(cx, |app, cx| {
                 if !account.is_current(app) {
                     return;
@@ -1093,46 +1111,14 @@ impl WhatsAppApp {
                     // When the CDN rejects an expired media reference, ask the
                     // daemon to re-request a fresh direct_path from WhatsApp
                     // and retry once before surfacing the error.
-                    let detail = error.to_string().to_ascii_lowercase();
-                    let expired_or_unreachable = detail.contains("cdn rejected")
-                        || detail.contains("referencerejected")
-                        || detail.contains("hosts unreachable")
-                        || detail.contains("hostsunreachable");
-                    let refreshed = if expired_or_unreachable {
-                        #[cfg(not(target_family = "wasm"))]
-                        {
-                            let r_jid = req_jid.clone();
-                            let r_id = req_id.clone();
-                            cx.background_spawn(async move {
-                                let reply = super::desktop::execute(
-                                    account_id,
-                                    oxidezap_ipc::wire::request::ClientRequest::DownloadMedia {
-                                        refresh_expired: true,
-                                        preview_only: false,
-                                        chat_jid: r_jid,
-                                        message_id: r_id,
-                                        destination: None,
-                                    },
-                                    None,
-                                );
-                                let oxidezap_ipc::wire::response::DaemonResponse::MediaDownloaded {
-                                    local_path,
-                                    ..
-                                } = reply?
-                                else {
-                                    return Err("no media returned".to_string());
-                                };
-                                let path = std::path::PathBuf::from(local_path);
-                                let bytes = std::fs::read(&path).map_err(|e| e.to_string());
-                                let _ = std::fs::remove_file(&path);
-                                bytes.map(std::sync::Arc::new)
-                            })
-                            .await
-                        }
-                        #[cfg(target_family = "wasm")]
-                        {
-                            Err(error.to_string())
-                        }
+                    let refreshed = if is_expired_or_unreachable_cdn(&error.to_string()) {
+                        refresh_expired_media(
+                            account_id,
+                            req_jid.clone(),
+                            req_id.clone(),
+                            cx,
+                        )
+                        .await
                     } else {
                         Err(error.to_string())
                     };
@@ -2168,9 +2154,71 @@ async fn hand_to_user(
     }
 }
 
+fn is_expired_or_unreachable_cdn(error: &str) -> bool {
+    let detail = error.to_ascii_lowercase();
+    detail.contains("cdn rejected")
+        || detail.contains("referencerejected")
+        || detail.contains("http_status: some(403)")
+        || detail.contains("http_status: some(404)")
+        || detail.contains("http_status: some(410)")
+        || detail.contains("hosts unreachable")
+        || detail.contains("hostsunreachable")
+}
+
+async fn refresh_expired_media(
+    account_id: i32,
+    chat_jid: String,
+    message_id: String,
+    cx: &mut gpui::AsyncApp,
+) -> Result<std::sync::Arc<Vec<u8>>, String> {
+    #[cfg(not(target_family = "wasm"))]
+    {
+        cx.background_spawn(async move {
+            let reply = super::desktop::execute(
+                account_id,
+                oxidezap_ipc::wire::request::ClientRequest::DownloadMedia {
+                    refresh_expired: true,
+                    preview_only: false,
+                    chat_jid,
+                    message_id,
+                    destination: None,
+                },
+                None,
+            );
+            let oxidezap_ipc::wire::response::DaemonResponse::MediaDownloaded {
+                local_path, ..
+            } = reply?
+            else {
+                return Err("no media returned".to_string());
+            };
+            let path = std::path::PathBuf::from(local_path);
+            let bytes = std::fs::read(&path).map_err(|e| e.to_string());
+            let _ = std::fs::remove_file(&path);
+            bytes.map(std::sync::Arc::new)
+        })
+        .await
+    }
+    #[cfg(target_family = "wasm")]
+    {
+        let _ = (account_id, chat_jid, message_id, cx);
+        Err("media refresh is unavailable in this build".to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn expired_cdn_detector_matches_403_and_rejections() {
+        assert!(is_expired_or_unreachable_cdn(
+            "the CDN rejected the media reference: MediaFailure { http_status: Some(403), .. }"
+        ));
+        assert!(is_expired_or_unreachable_cdn("ReferenceRejected"));
+        assert!(is_expired_or_unreachable_cdn("http_status: Some(410)"));
+        assert!(is_expired_or_unreachable_cdn("HostsUnreachable"));
+        assert!(!is_expired_or_unreachable_cdn("invalid media key"));
+    }
 
     #[test]
     fn save_notice_reports_actual_native_path_and_browser_request() {
