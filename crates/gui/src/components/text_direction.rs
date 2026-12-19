@@ -187,5 +187,43 @@ mod tests {
         assert!(pos_start.x > px(20.0), "pos_start={pos_start:?}");
         assert!(pos_end.y >= px(22.0), "pos_end={pos_end:?}");
         assert!(pos_end.x <= px(2.0), "pos_end={pos_end:?}");
+
+        // 4. Verify Unicode bidi isolates / directional marks shape with no missing glyphs (id == 0)
+        // and preserve logical order of mixed Hebrew + English voter/member lists.
+        let mixed = "\u{200F}\u{2068}Shani Jacob\u{2069}\u{200F}, \u{2068}גיא ארנטל\u{2069}\u{200F}, \u{2068}You\u{2069}";
+        let shaped_mixed = text_system.shape_line(
+            mixed.into(),
+            px(13.0),
+            &[TextRun {
+                len: mixed.len(),
+                font: font.clone(),
+                ..Default::default()
+            }],
+            None,
+        );
+        for glyph in shaped_mixed.runs.iter().flat_map(|run| &run.glyphs) {
+            assert_ne!(
+                glyph.id.0, 0,
+                "bidi control character or glyph rendered as missing-glyph box: {glyph:?} in {mixed:?}"
+            );
+        }
+        let first_x = |needle: &str| {
+            let idx = mixed.find(needle).unwrap();
+            shaped_mixed
+                .runs
+                .iter()
+                .flat_map(|r| &r.glyphs)
+                .find(|g| g.index == idx)
+                .unwrap()
+                .position
+                .x
+        };
+        assert!(
+            first_x("Shani") > first_x("גיא") && first_x("גיא") > first_x("You"),
+            "expected RTL logical order Shani > גיא > You, got Shani={:?}, גיא={:?}, You={:?}",
+            first_x("Shani"),
+            first_x("גיא"),
+            first_x("You")
+        );
     }
 }

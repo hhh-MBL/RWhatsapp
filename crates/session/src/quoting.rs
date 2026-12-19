@@ -46,6 +46,18 @@ pub fn quoted_from(message: &wa::Message) -> Option<QuotedMessage> {
                     .or_else(|| {
                         base.text_content()
                             .or_else(|| base.get_caption())
+                            .or_else(|| {
+                                base.document_message.as_option().and_then(|doc| {
+                                    doc.file_name
+                                        .as_deref()
+                                        .filter(|name| !name.trim().is_empty())
+                                        .or_else(|| {
+                                            doc.title
+                                                .as_deref()
+                                                .filter(|title| !title.trim().is_empty())
+                                        })
+                                })
+                            })
                             .map(str::to_owned)
                     })
             })
@@ -244,5 +256,28 @@ mod tests {
         let quoted = quoted_from(&message).unwrap();
         assert_eq!(quoted.kind, Some(QuotedKind::Image));
         assert_eq!(quoted.summary(), "Photo");
+    }
+
+    #[test]
+    fn a_quoted_document_uses_its_filename_as_preview() {
+        let message = text_reply({
+            let mut constructed: wa::ContextInfo = Default::default();
+            constructed.stanza_id = Some("DOC1".to_string());
+            constructed.participant = Some("a@s.whatsapp.net".to_string());
+            constructed.quoted_message = protobuf::MessageField::some({
+                let mut constructed: wa::Message = Default::default();
+                constructed.document_message = protobuf::MessageField::some({
+                    let mut doc = message::DocumentMessage::default();
+                    doc.file_name = Some("quarterly-report.docx".to_string());
+                    doc
+                });
+                constructed
+            });
+            constructed
+        });
+        let quoted = quoted_from(&message).unwrap();
+        assert_eq!(quoted.kind, Some(QuotedKind::Document));
+        assert_eq!(quoted.preview, "quarterly-report.docx");
+        assert_eq!(quoted.summary(), "quarterly-report.docx");
     }
 }

@@ -861,6 +861,11 @@ fn render_chat_area(
                     let unpin_entity = entity.clone();
                     let unpin_jid = chat.jid.clone();
                     let is_rtl = crate::components::text_direction::is_rtl(&pinned.preview);
+                    let preview_text = if is_rtl {
+                        format!("\u{2068}{}\u{2069}", pinned.preview)
+                    } else {
+                        pinned.preview
+                    };
                     div()
                         .id("pinned-message-banner")
                         .w_full()
@@ -902,8 +907,7 @@ fn render_chat_area(
                                         .text_size(metrics.text_small())
                                         .text_color(cx.theme().muted_foreground)
                                         .truncate()
-                                        .when(is_rtl, Styled::text_right)
-                                        .child(pinned.preview),
+                                        .child(preview_text),
                                 ),
                         )
                         .child(

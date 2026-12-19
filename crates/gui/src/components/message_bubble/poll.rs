@@ -7,13 +7,28 @@
 use gpui::{
     App, Entity, IntoElement, ParentElement, SharedString, Styled, div, prelude::FluentBuilder as _,
 };
-use gpui_component::{ActiveTheme as _, Sizable as _};
+use gpui_component::{ActiveTheme as _, Icon, IconName, Sizable as _};
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::{h_flex, v_flex};
 
 use crate::app::WhatsAppApp;
 use crate::theme::Metrics;
 use oxidezap_core::PollContent;
+
+/// Format voter names with Unicode bidi isolates so mixed RTL/LTR names keep
+/// their logical order regardless of the first voter's script.
+fn format_voters<'a>(names: impl IntoIterator<Item = &'a str>, rtl: bool) -> String {
+    let isolated: Vec<String> = names
+        .into_iter()
+        .map(|name| format!("\u{2068}{name}\u{2069}"))
+        .collect();
+    if isolated.is_empty() {
+        return String::new();
+    }
+    let sep = if rtl { "\u{200F}, " } else { "\u{200E}, " };
+    let prefix = if rtl { "\u{200F}" } else { "\u{200E}" };
+    format!("{prefix}{}", isolated.join(sep))
+}
 
 /// A poll and its options, each one a vote for that option.
 ///
@@ -27,6 +42,7 @@ pub fn render_poll(
     metrics: Metrics,
     cx: &App,
 ) -> impl IntoElement + use<> {
+    let question_rtl = super::super::text_direction::is_rtl(&poll.question);
     let totals: Vec<u32> = (0..poll.options.len())
         .map(|i| {
             poll.ballots
@@ -39,16 +55,17 @@ pub fn render_poll(
     let total: u32 = counts.map(|c| c.iter().sum()).unwrap_or(0);
     v_flex()
         .w_full()
+        .min_w_0()
         .gap(metrics.space_xs())
         .child(
             div()
+                .w_full()
+                .min_w_0()
+                .whitespace_normal()
                 .text_size(metrics.text_body())
                 .font_weight(gpui::FontWeight::SEMIBOLD)
                 .text_color(cx.theme().foreground)
-                .when(
-                    super::super::text_direction::is_rtl(&poll.question),
-                    Styled::text_right,
-                )
+                .when(question_rtl, Styled::text_right)
                 .child(SharedString::from(poll.question.clone())),
         )
         .child(
@@ -77,13 +94,15 @@ pub fn render_poll(
                     let vote_id = message_id.to_string();
                     let index = ix as u32;
                     let multiple = poll.selectable_count > 1;
-                    let voters = poll
-                        .ballots
-                        .values()
-                        .filter(|(_, _, ids)| ids.contains(&index))
-                        .map(|(_, name, _)| name.as_str())
-                        .collect::<Vec<_>>()
-                        .join(", ");
+                    let option_rtl =
+                        super::super::text_direction::is_rtl(option) || question_rtl;
+                    let voters = format_voters(
+                        poll.ballots
+                            .values()
+                            .filter(|(_, _, ids)| ids.contains(&index))
+                            .map(|(_, name, _)| name.as_str()),
+                        option_rtl,
+                    );
                     let attempted = attempted_vote == Some(index);
                     let confirmed = poll
                         .ballots
@@ -102,6 +121,12 @@ pub fn render_poll(
                     Button::new(SharedString::from(format!("poll-vote-{message_id}-{ix}")))
                         .ghost()
                         .w_full()
+                        // Options with voter names are taller than Button's fixed
+                        // `Size::Medium` height (`h_8()`), which clipped the radio
+                        // circles, vote counts and progress bars.
+                        .h_auto()
+                        .px(metrics.space_xs())
+                        .py(metrics.space_xs())
                         .tooltip(if poll.selectable_count > 1 {
                             "Choose answers and review before submitting".to_string()
                         } else {
@@ -119,10 +144,12 @@ pub fn render_poll(
                         .child(
                             v_flex()
                                 .w_full()
+                                .min_w_0()
                                 .gap(metrics.space_xs())
                                 .child(
                                     h_flex()
                                         .w_full()
+                                        .min_w_0()
                                         .items_center()
                                         .gap(metrics.space_sm())
                                         .child(render_radio(metrics, cx, confirmed))
@@ -130,6 +157,7 @@ pub fn render_poll(
                                             div()
                                                 .flex_1()
                                                 .min_w_0()
+                                                .whitespace_normal()
                                                 .text_size(metrics.text_body())
                                                 .text_color(cx.theme().foreground)
                                                 .when(
@@ -157,8 +185,12 @@ pub fn render_poll(
                                 .when(!voters.is_empty(), |el| {
                                     el.child(
                                         div()
+                                            .w_full()
+                                            .min_w_0()
+                                            .whitespace_normal()
                                             .text_size(metrics.text_small())
                                             .text_color(cx.theme().muted_foreground)
+                                            .when(option_rtl, Styled::text_right)
                                             .child(voters),
                                     )
                                 })
@@ -168,6 +200,7 @@ pub fn render_poll(
                                             .w_full()
                                             .h(metrics.bar_thin())
                                             .rounded_full()
+                                            .overflow_hidden()
                                             .bg(track)
                                             .child(
                                                 div()
@@ -212,6 +245,7 @@ pub fn render_poll(
 }
 
 fn render_radio(metrics: Metrics, cx: &App, confirmed: bool) -> impl IntoElement + use<> {
+    let check_size = metrics.icon_small() * 0.7;
     div()
         .flex_shrink_0()
         .flex()
@@ -221,6 +255,36 @@ fn render_radio(metrics: Metrics, cx: &App, confirmed: bool) -> impl IntoElement
         .h(metrics.icon_small())
         .rounded_full()
         .border_1()
-        .border_color(cx.theme().muted_foreground)
-        .when(confirmed, |el| el.bg(cx.theme().primary))
+        .border_color(if confirmed {
+            cx.theme().primary
+        } else {
+            cx.theme().muted_foreground
+        })
+        .when(confirmed, |el| {
+            el.bg(cx.theme().primary).child(
+                Icon::new(IconName::Check)
+                    .size(check_size)
+                    .text_color(cx.theme().primary_foreground),
+            )
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_voters;
+
+    #[test]
+    fn format_voters_isolates_mixed_scripts_with_matching_direction() {
+        assert_eq!(format_voters(std::iter::empty::<&str>(), true), "");
+        let rtl = format_voters(["Shani Jacob", "גיא ארנטל", "You"], true);
+        assert!(rtl.starts_with('\u{200F}'), "got: {rtl:?}");
+        assert!(rtl.contains("\u{2068}Shani Jacob\u{2069}"));
+        assert!(rtl.contains("\u{2068}גיא ארנטל\u{2069}"));
+        assert!(rtl.contains("\u{2068}You\u{2069}"));
+        assert!(rtl.contains("\u{200F}, "));
+
+        let ltr = format_voters(["Alice", "Bob"], false);
+        assert!(ltr.starts_with('\u{200E}'), "got: {ltr:?}");
+        assert!(ltr.contains("\u{200E}, "));
+    }
 }

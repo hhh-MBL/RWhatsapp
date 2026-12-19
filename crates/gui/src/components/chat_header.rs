@@ -85,7 +85,20 @@ fn members_line(roster: &GroupRoster) -> Option<String> {
     if named.is_empty() {
         return Some(count_of("member", total));
     }
-    let line = named.join(", ");
+    let has_rtl = named
+        .iter()
+        .any(|name| super::text_direction::is_rtl(name));
+    let line = if has_rtl {
+        // Isolate mixed Hebrew/English names and mark the separator LTR so
+        // consecutive RTL names do not swap order inside the header subtitle.
+        let isolated: Vec<String> = named
+            .iter()
+            .map(|name| format!("\u{2068}{name}\u{2069}"))
+            .collect();
+        format!("\u{200E}{}\u{200E}", isolated.join("\u{200E}, "))
+    } else {
+        named.join(", ")
+    };
     match total - named.len() {
         0 => Some(line),
         rest => Some(crate::tr!(others, line, count_of("other", rest))),
@@ -674,5 +687,16 @@ mod tests {
         assert!(!is_callable_user("group@g.us"));
         assert!(!is_callable_user("status@broadcast"));
         assert!(!is_callable_user("not a jid"));
+    }
+
+    #[test]
+    fn mixed_rtl_and_ltr_group_members_are_bidi_isolated() {
+        let members = roster(&["כרס בירה", "רותם קורן", "Shani Jacob"], 1, true);
+        let line = members_line(&members).unwrap();
+        assert!(line.starts_with('\u{200E}'), "got: {line:?}");
+        assert!(line.contains("\u{2068}כרס בירה\u{2069}"), "got: {line:?}");
+        assert!(line.contains("\u{2068}רותם קורן\u{2069}"), "got: {line:?}");
+        assert!(line.contains("\u{2068}Shani Jacob\u{2069}"), "got: {line:?}");
+        assert!(line.ends_with(" and 1 other"), "got: {line:?}");
     }
 }

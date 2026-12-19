@@ -1064,6 +1064,7 @@ impl WhatsAppApp {
             warn!("Cannot download document: client is unavailable");
             return;
         };
+        let account_id = client.account().get();
         let Some(scope) = self.document_scope(&message_id) else {
             return;
         };
@@ -1073,6 +1074,8 @@ impl WhatsAppApp {
         cx.notify();
         let download_rx = client.download_downloadable_media(downloadable);
         let account = MediaAccount::capture(self);
+        let req_jid = scope.chat.clone();
+        let req_id = message_id.clone();
 
         cx.spawn(async move |entity: WeakEntity<Self>, cx| {
             let result = match download_with_timeout(download_rx).await {
@@ -1086,10 +1089,70 @@ impl WhatsAppApp {
                         None
                     }
                 }
-                Err(error) => Some(Err(what_went_wrong(
-                    crate::tr!(CouldNotDownloadThatFile),
-                    &error,
-                ))),
+                Err(error) => {
+                    // When the CDN rejects an expired media reference, ask the
+                    // daemon to re-request a fresh direct_path from WhatsApp
+                    // and retry once before surfacing the error.
+                    let detail = error.to_string().to_ascii_lowercase();
+                    let expired_or_unreachable = detail.contains("cdn rejected")
+                        || detail.contains("referencerejected")
+                        || detail.contains("hosts unreachable")
+                        || detail.contains("hostsunreachable");
+                    let refreshed = if expired_or_unreachable {
+                        #[cfg(not(target_family = "wasm"))]
+                        {
+                            let r_jid = req_jid.clone();
+                            let r_id = req_id.clone();
+                            cx.background_spawn(async move {
+                                let reply = super::desktop::execute(
+                                    account_id,
+                                    oxidezap_ipc::wire::request::ClientRequest::DownloadMedia {
+                                        refresh_expired: true,
+                                        preview_only: false,
+                                        chat_jid: r_jid,
+                                        message_id: r_id,
+                                        destination: None,
+                                    },
+                                    None,
+                                );
+                                let oxidezap_ipc::wire::response::DaemonResponse::MediaDownloaded {
+                                    local_path,
+                                    ..
+                                } = reply?
+                                else {
+                                    return Err("no media returned".to_string());
+                                };
+                                let path = std::path::PathBuf::from(local_path);
+                                let bytes = std::fs::read(&path).map_err(|e| e.to_string());
+                                let _ = std::fs::remove_file(&path);
+                                bytes.map(std::sync::Arc::new)
+                            })
+                            .await
+                        }
+                        #[cfg(target_family = "wasm")]
+                        {
+                            Err(error.to_string())
+                        }
+                    } else {
+                        Err(error.to_string())
+                    };
+                    match refreshed {
+                        Ok(data) => {
+                            let current = entity
+                                .update(cx, |app, _| account.is_current(app))
+                                .unwrap_or(false);
+                            if current {
+                                Some(hand_to_user(cx, file_name, data).await)
+                            } else {
+                                None
+                            }
+                        }
+                        Err(_) => Some(Err(what_went_wrong(
+                            crate::tr!(CouldNotDownloadThatFile),
+                            &error,
+                        ))),
+                    }
+                }
             };
             if let Some(Err(error)) = &result {
                 warn!("Document {message_id}: {error}");

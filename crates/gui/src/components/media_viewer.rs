@@ -633,7 +633,15 @@ mod tests {
     }
     impl Render for Fixture {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-            render_frame(None, None, false, self.loading, cx.product().metrics, cx)
+            render_frame(
+                None,
+                None,
+                false,
+                1.0,
+                self.loading,
+                cx.product().metrics,
+                cx,
+            )
         }
     }
 

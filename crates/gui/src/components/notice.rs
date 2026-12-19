@@ -52,12 +52,10 @@ pub fn render_notices<F: Fn(u64, &mut App) + Clone + 'static>(
                 // per id, and reusing one across notices would carry a hover
                 // from a line that has already gone.
                 .id(("notice", id as usize))
-                .flex()
-                .items_center()
-                // A line is read left to right and this one is short, so the
-                // box is sized to the text rather than to the window, with a
-                // ceiling so a long message wraps instead of spanning it.
+                // Wrap long messages inside the ceiling instead of letting a
+                // single-line flex child run past the right border.
                 .max_w(metrics.notice_width())
+                .overflow_hidden()
                 .px(metrics.space_md())
                 .py(metrics.space_sm())
                 .rounded(metrics.radius_md())
@@ -68,6 +66,6 @@ pub fn render_notices<F: Fn(u64, &mut App) + Clone + 'static>(
                 .border_color(theme.border)
                 .cursor_pointer()
                 .on_click(move |_, _, cx| dismiss(id, cx))
-                .child(notice.text.clone())
+                .child(div().min_w_0().w_full().child(notice.text.clone()))
         }))
 }
