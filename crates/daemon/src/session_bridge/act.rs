@@ -1538,11 +1538,17 @@ impl Bridge {
                     }
                 });
             }
-            WireRequest::RequestPairCode { phone } => {
+            WireRequest::RequestPairCode {
+                phone,
+                android_companion,
+            } => {
+                // Honor the GUI's persisted experiment toggle when the caller
+                // didn't explicitly pass `--android` on the CLI.
+                let use_android = android_companion || load_view_once_android_companion();
                 // The session publishes the `PairCode` event and hands the
                 // code back here, so a script that asked synchronously gets
                 // the code rather than having to subscribe for it.
-                let task = client.request_pair_code(phone);
+                let task = client.request_pair_code(phone, use_android);
                 let answer_to = answer_to.clone();
                 oxidezap_session::spawn(async move {
                     let result = match task.await {
@@ -2664,6 +2670,35 @@ fn forward_answer<E: std::fmt::Display>(
             detail: format!("session stopped before the forward finished: {error}"),
         }),
     }
+}
+
+fn load_view_once_android_companion() -> bool {
+    let dir = if cfg!(windows) {
+        std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from)
+    } else if cfg!(target_os = "macos") {
+        std::env::var_os("HOME")
+            .map(|h| std::path::PathBuf::from(h).join("Library/Application Support"))
+    } else {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(std::path::PathBuf::from)
+            .or_else(|| {
+                std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config"))
+            })
+    };
+    let Some(dir) = dir else {
+        return false;
+    };
+    let path = dir.join("RWhatsapp").join("experiments.json");
+    let Ok(raw) = std::fs::read_to_string(path) else {
+        return false;
+    };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return false;
+    };
+    value
+        .get("view_once_android_companion")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
 }
 
 #[cfg(test)]

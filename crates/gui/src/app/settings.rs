@@ -536,17 +536,36 @@ impl WhatsAppApp {
         self.experimental_view_once
     }
 
+    pub fn view_once_android_companion(&self) -> bool {
+        self.view_once_android_companion
+    }
+
     pub fn set_experimental_view_once(&mut self, enabled: bool, cx: &mut Context<Self>) {
         self.experimental_view_once = enabled;
         if !enabled {
             self.view_once_revealed.clear();
         }
-        save_experimental_view_once(enabled);
+        save_experiments(enabled, self.view_once_android_companion);
         self.notify_user(
             if enabled {
                 "Experimental view-once enabled. Media sent with keys opens on desktop; server-withheld stubs get a phone resend button."
             } else {
                 "Experimental view-once disabled."
+            },
+            Tone::Info,
+            cx,
+        );
+        cx.notify();
+    }
+
+    pub fn set_view_once_android_companion(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        self.view_once_android_companion = enabled;
+        save_experiments(self.experimental_view_once, enabled);
+        self.notify_user(
+            if enabled {
+                "Android view-once UserAgent enabled. Restart RWhatsapp to apply — new view-once photos/videos/voice notes will arrive with full media keys (no re-pair needed)."
+            } else {
+                "Android view-once UserAgent disabled. Restart RWhatsapp to return to the default web UserAgent."
             },
             Tone::Info,
             cx,
@@ -788,7 +807,7 @@ fn experiments_path() -> Option<std::path::PathBuf> {
     Some(dir.join("RWhatsapp").join("experiments.json"))
 }
 
-pub(crate) fn load_experimental_view_once() -> bool {
+fn load_experiment_bool(key: &str) -> bool {
     #[cfg(not(target_family = "wasm"))]
     {
         if let Some(path) = experiments_path()
@@ -796,27 +815,40 @@ pub(crate) fn load_experimental_view_once() -> bool {
             && let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw)
         {
             return value
-                .get("experimental_view_once")
+                .get(key)
                 .and_then(serde_json::Value::as_bool)
                 .unwrap_or(false);
         }
     }
+    #[cfg(target_family = "wasm")]
+    let _ = key;
     false
 }
 
-pub(crate) fn save_experimental_view_once(enabled: bool) {
+pub(crate) fn load_experimental_view_once() -> bool {
+    load_experiment_bool("experimental_view_once")
+}
+
+pub(crate) fn load_view_once_android_companion() -> bool {
+    load_experiment_bool("view_once_android_companion")
+}
+
+pub(crate) fn save_experiments(experimental_view_once: bool, view_once_android_companion: bool) {
     #[cfg(not(target_family = "wasm"))]
     if let Some(path) = experiments_path() {
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        let body = serde_json::json!({ "experimental_view_once": enabled });
+        let body = serde_json::json!({
+            "experimental_view_once": experimental_view_once,
+            "view_once_android_companion": view_once_android_companion,
+        });
         if let Ok(text) = serde_json::to_string_pretty(&body) {
             let _ = std::fs::write(path, text);
         }
     }
     #[cfg(target_family = "wasm")]
-    let _ = enabled;
+    let _ = (experimental_view_once, view_once_android_companion);
 }
 
 #[cfg(test)]

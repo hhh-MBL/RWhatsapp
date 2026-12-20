@@ -83,6 +83,9 @@ pub struct AuthArgs {
     /// Request phone number pairing code instead of QR code
     #[usage(long)]
     pub phone: Option<String>,
+    /// Pair as an Android phone-class companion ('e') to receive view-once media keys
+    #[usage(long)]
+    pub android: bool,
     /// Log out and invalidate local session credentials
     #[usage(long)]
     pub logout: bool,

@@ -406,6 +406,27 @@ pub(super) fn is_view_once_message(raw: &wa::Message) -> bool {
     raw.is_view_once() || oxidezap_chat_store::normalized_message(raw).is_view_once()
 }
 
+/// Whether this message is a server-withheld view-once stub: marked view-once,
+/// but carrying neither a media key nor a direct path for image, video, or audio.
+pub(super) fn is_view_once_stub(raw: &wa::Message) -> bool {
+    if !is_view_once_message(raw) {
+        return false;
+    }
+    let base = oxidezap_chat_store::normalized_message(raw);
+    let has_keys = |media_key: Option<&Vec<u8>>, direct_path: Option<&String>| {
+        media_key.is_some_and(|k| !k.is_empty()) || direct_path.is_some_and(|p| !p.is_empty())
+    };
+    let has_image_keys =
+        image_of(base).is_some_and(|m| has_keys(m.media_key.as_ref(), m.direct_path.as_ref()));
+    let has_video_keys =
+        video_of(base).is_some_and(|m| has_keys(m.media_key.as_ref(), m.direct_path.as_ref()));
+    let has_audio_keys = base
+        .audio_message
+        .as_option()
+        .is_some_and(|m| has_keys(m.media_key.as_ref(), m.direct_path.as_ref()));
+    !(has_image_keys || has_video_keys || has_audio_keys)
+}
+
 /// Tag extracted media with its view-once state when the raw envelope carried it.
 pub(super) fn mark_view_once(media: &mut MediaContent, raw: &wa::Message) {
     if is_view_once_message(raw) {
@@ -426,7 +447,10 @@ pub(super) async fn media_now(
     eager: bool,
 ) -> Option<MediaContent> {
     let view_once = is_view_once_message(raw_msg);
-    let eager = eager && !view_once;
+    // A view-once message that arrived with its keys (e.g. AndroidPhone
+    // companion) can be fetched eagerly like ordinary media so the CDN link
+    // cannot expire before the user clicks; only a stub has nothing to fetch.
+    let eager = eager && !is_view_once_stub(raw_msg);
     let fetched = if let Some(sticker) = effective_sticker(msg) {
         fetch_now(client, sticker, "sticker", eager, sticker.file_length).await
     } else if let Some(image) = image_of(msg) {
@@ -910,6 +934,38 @@ mod tests {
         let mut plain_media = media_of(&plain, None).expect("plain image");
         mark_view_once(&mut plain_media, &plain);
         assert!(!plain_media.is_view_once);
+    }
+
+    #[test]
+    fn view_once_stub_detects_missing_media_keys() {
+        let mut stub_img = wa::message::ImageMessage::default();
+        stub_img.view_once = Some(true);
+        let mut stub_msg = wa::Message::default();
+        stub_msg.image_message = MessageField::some(stub_img);
+        assert!(is_view_once_stub(&stub_msg));
+
+        let mut keyed_img = wa::message::ImageMessage::default();
+        keyed_img.view_once = Some(true);
+        keyed_img.media_key = Some(vec![7u8; 32]);
+        let mut keyed_msg = wa::Message::default();
+        keyed_msg.image_message = MessageField::some(keyed_img);
+        assert!(!is_view_once_stub(&keyed_msg));
+
+        let mut stub_aud = wa::message::AudioMessage::default();
+        stub_aud.view_once = Some(true);
+        let mut stub_aud_msg = wa::Message::default();
+        stub_aud_msg.audio_message = MessageField::some(stub_aud);
+        assert!(is_view_once_stub(&stub_aud_msg));
+
+        let mut keyed_aud = wa::message::AudioMessage::default();
+        keyed_aud.view_once = Some(true);
+        keyed_aud.direct_path = Some("/v/t62.1234/abc".into());
+        let mut keyed_aud_msg = wa::Message::default();
+        keyed_aud_msg.audio_message = MessageField::some(keyed_aud);
+        assert!(!is_view_once_stub(&keyed_aud_msg));
+
+        let plain = wa::Message::default();
+        assert!(!is_view_once_stub(&plain));
     }
 }
 

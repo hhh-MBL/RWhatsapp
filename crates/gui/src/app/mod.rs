@@ -1136,6 +1136,8 @@ pub struct WhatsAppApp {
     highlighted_message: Option<(String, String)>,
     /// Opt-in experimental desktop view-once media viewer & PDO resend probe.
     experimental_view_once: bool,
+    /// Opt-in experimental Android phone-class companion pairing (`'e'`) for view-once media keys.
+    view_once_android_companion: bool,
     /// View-once media messages explicitly opened on desktop in this session.
     view_once_revealed: std::collections::HashSet<String>,
     /// Unavailable view-once placeholders where the user asked the phone to resend.
@@ -1834,6 +1836,7 @@ impl WhatsAppApp {
             pending_jump_message: None,
             highlighted_message: None,
             experimental_view_once: crate::app::settings::load_experimental_view_once(),
+            view_once_android_companion: crate::app::settings::load_view_once_android_companion(),
             view_once_revealed: std::collections::HashSet::new(),
             view_once_resend_requested: std::collections::HashSet::new(),
             highlight_generation: 0,

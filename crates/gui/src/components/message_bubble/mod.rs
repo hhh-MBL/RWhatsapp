@@ -1096,9 +1096,9 @@ fn render_special_card(
     };
     let subtitle = if is_view_once && experimental_view_once {
         if view_once_resend_requested {
-            Some("Asked phone · WhatsApp usually blocks view-once resend".to_string())
+            Some("Asked phone · enable Android UserAgent in Settings for new view-once".to_string())
         } else {
-            Some("Withheld by server · try experimental resend".to_string())
+            Some("Withheld by server · enable Android UserAgent in Settings for new view-once".to_string())
         }
     } else {
         card.subtitle.clone()

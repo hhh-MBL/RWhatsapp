@@ -573,7 +573,10 @@ fn execute_command(
                     println!("Logged out successfully.");
                 });
             } else if let Some(phone) = auth.phone {
-                let resp = client.request(ClientRequest::RequestPairCode { phone })?;
+                let resp = client.request(ClientRequest::RequestPairCode {
+                    phone,
+                    android_companion: auth.android,
+                })?;
                 if let DaemonResponse::PairCode {
                     code,
                     expires_at_ms,

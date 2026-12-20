@@ -126,10 +126,67 @@ use whatsapp_rust::wacore::download::MediaType as DownloadMediaType;
 /// Automatic presence matches a browser tab: it announces `available` on
 /// every connection. This process outlives every window, so that announcement
 /// would make WhatsApp route new-message attention away from the phone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AndroidUaMode {
+    Off,
+    Android,
+    SmbAndroid,
+}
+
+fn android_ua_mode() -> AndroidUaMode {
+    if let Ok(val) = std::env::var("RWHATSAPP_ANDROID_UA") {
+        return match val.as_str() {
+            "1" => AndroidUaMode::Android,
+            "smb" => AndroidUaMode::SmbAndroid,
+            _ => AndroidUaMode::Off,
+        };
+    }
+    #[cfg(not(target_family = "wasm"))]
+    {
+        let dir = if cfg!(windows) {
+            std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from)
+        } else if cfg!(target_os = "macos") {
+            std::env::var_os("HOME")
+                .map(|h| std::path::PathBuf::from(h).join("Library/Application Support"))
+        } else {
+            std::env::var_os("XDG_CONFIG_HOME")
+                .map(std::path::PathBuf::from)
+                .or_else(|| {
+                    std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config"))
+                })
+        };
+        if let Some(dir) = dir
+            && let Ok(raw) = std::fs::read_to_string(dir.join("RWhatsapp").join("experiments.json"))
+            && let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw)
+            && value
+                .get("view_once_android_companion")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false)
+        {
+            return AndroidUaMode::Android;
+        }
+    }
+    AndroidUaMode::Off
+}
+
 fn persistent_companion<B, T, H, R>(
     builder: whatsapp_rust::bot::BotBuilder<B, T, H, R>,
 ) -> whatsapp_rust::bot::BotBuilder<B, T, H, R> {
-    builder.with_presence_policy(PresencePolicy::Manual)
+    let builder = builder.with_presence_policy(PresencePolicy::Manual);
+    if android_ua_mode() != AndroidUaMode::Off {
+        info!(
+            "Android view-once UA enabled: overriding DeviceProps to os=\"Android\", platform_type=ANDROID_PHONE"
+        );
+        builder.with_device_props(
+            whatsapp_rust::wacore::store::DevicePropsOverride::new()
+                .with_os("Android")
+                .with_platform_type(
+                    whatsapp_rust::waproto::whatsapp::device_props::PlatformType::ANDROID_PHONE,
+                ),
+        )
+    } else {
+        builder
+    }
 }
 
 /// Retract a stale `available` announcement left on the server by an older
@@ -1204,6 +1261,31 @@ impl WhatsAppClient {
                 return None;
             }
         };
+        match android_ua_mode() {
+            AndroidUaMode::Android => {
+                let profile = whatsapp_rust::ClientProfile::android("13");
+                info!(
+                    "Android view-once UA enabled: applying ClientProfile platform={:?}, device={:?}, os_version={:?}, include_web_info={}",
+                    profile.user_agent_platform,
+                    profile.device,
+                    profile.os_version,
+                    profile.include_web_info
+                );
+                bot.client().set_client_profile(profile).await;
+            }
+            AndroidUaMode::SmbAndroid => {
+                let profile = whatsapp_rust::ClientProfile::smb_android("13");
+                info!(
+                    "Android view-once UA (SMB) enabled: applying ClientProfile platform={:?}, device={:?}, os_version={:?}, include_web_info={}",
+                    profile.user_agent_platform,
+                    profile.device,
+                    profile.os_version,
+                    profile.include_web_info
+                );
+                bot.client().set_client_profile(profile).await;
+            }
+            AndroidUaMode::Off => {}
+        }
         let built = building.elapsed();
 
         // The hook above writes this exact batch before the core dispatches its

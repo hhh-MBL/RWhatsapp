@@ -1629,6 +1629,7 @@ fn requesting_a_pair_code_does_not_need_a_live_connection() {
         id: 1,
         request: oxidezap_wire::request::ClientRequest::RequestPairCode {
             phone: "5511999999999".into(),
+            android_companion: false,
         },
         answer_to: outbox(),
     };

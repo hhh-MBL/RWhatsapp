@@ -369,6 +369,10 @@ pub enum ClientRequest {
     /// Ask the primary device for a phone-number pairing code.
     RequestPairCode {
         phone: String,
+        /// Request pairing as `CompanionWebClientType::AndroidPhone` (`'e'`)
+        /// instead of the default web-class companion byte.
+        #[serde(default)]
+        android_companion: bool,
     },
 
     // --- Accounts ---
@@ -531,6 +535,7 @@ mod tests {
             },
             R::RequestPairCode {
                 phone: "5511999999999".into(),
+                android_companion: false,
             },
             R::SendListResponse {
                 to: "x@s.whatsapp.net".into(),

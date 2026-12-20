@@ -680,6 +680,7 @@ fn advanced(
 ) -> AnyElement {
     let diagnostics = diagnostics(entity.clone(), metrics, cx);
     let view_once = app.experimental_view_once();
+    let android_companion = app.view_once_android_companion();
     let experimental = group(
         label("Experimental", metrics, cx),
         div()
@@ -709,6 +710,30 @@ fn advanced(
                          this PC. When WhatsApp's server sends an unavailable stub with no media \
                          key, an experimental \"Try phone resend\" button is shown — though \
                          WhatsApp's primary phone usually refuses view-once resends to linked devices.",
+                    ),
+            )
+            .child(
+                gpui_component::checkbox::Checkbox::new("view-once-android-companion")
+                    .label("Receive view-once media via Android UserAgent")
+                    .checked(android_companion)
+                    .on_click({
+                        let entity = entity.clone();
+                        move |checked, _, cx| {
+                            entity.update(cx, |app, cx| {
+                                app.set_view_once_android_companion(*checked, cx);
+                            });
+                        }
+                    }),
+            )
+            .child(
+                div()
+                    .text_size(metrics.text_meta())
+                    .text_color(cx.theme().muted_foreground)
+                    .child(
+                        "Sends ClientProfile::android(\"13\") on the Noise handshake so WhatsApp \
+                         delivers new view-once media with mediaKey + directPath on desktop \
+                         (restart RWhatsapp after toggling; no re-pair required). Env override: \
+                         RWHATSAPP_ANDROID_UA=1|smb|0.",
                     ),
             ),
         metrics,

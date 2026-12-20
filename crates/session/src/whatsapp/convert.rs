@@ -91,7 +91,26 @@ pub(super) fn stored_to_chat_message(stored: oxidezap_chat_store::StoredMessage)
     let contacts = base_message.and_then(oxidezap_chat_store::shared_contacts_text);
     let pack = base_message.and_then(oxidezap_chat_store::sticker_pack_text);
     let link_preview = base_message.and_then(link_preview_of);
-    let card = card_of(&stored.kind, base_message);
+    let card = card_of(&stored.kind, base_message).or_else(|| {
+        if media.is_none()
+            && raw_message.is_some_and(media::is_view_once_message)
+        {
+            let title = match stored.kind {
+                oxidezap_chat_store::MessageKind::Video
+                | oxidezap_chat_store::MessageKind::VideoNote => "View once video",
+                oxidezap_chat_store::MessageKind::Audio
+                | oxidezap_chat_store::MessageKind::VoiceNote => "View once voice message",
+                _ => "View once photo",
+            };
+            Some(MessageCard {
+                kind: MessageCardKind::ViewOnce,
+                title: title.to_owned(),
+                subtitle: Some("Open on your phone to view".to_owned()),
+            })
+        } else {
+            None
+        }
+    });
     let content = match (&stored.text, stored.revoked) {
         (_, true) => "[Message deleted]".to_string(),
         (_, _) if business.is_some() => business
