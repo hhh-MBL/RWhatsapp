@@ -158,15 +158,21 @@ fn android_ua_mode() -> AndroidUaMode {
         if let Some(dir) = dir
             && let Ok(raw) = std::fs::read_to_string(dir.join("RWhatsapp").join("experiments.json"))
             && let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw)
-            && value
+            && let Some(enabled) = value
                 .get("view_once_android_companion")
                 .and_then(serde_json::Value::as_bool)
-                .unwrap_or(false)
         {
-            return AndroidUaMode::Android;
+            return if enabled {
+                AndroidUaMode::Android
+            } else {
+                AndroidUaMode::Off
+            };
         }
     }
-    AndroidUaMode::Off
+    // Enabled by default so opening RWhatsapp works out of the box with no
+    // separate server or environment variable; users can still opt out in
+    // Settings -> Advanced or with RWHATSAPP_ANDROID_UA=0.
+    AndroidUaMode::Android
 }
 
 fn persistent_companion<B, T, H, R>(

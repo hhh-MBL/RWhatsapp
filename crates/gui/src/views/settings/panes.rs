@@ -681,6 +681,96 @@ fn advanced(
     let diagnostics = diagnostics(entity.clone(), metrics, cx);
     let view_once = app.experimental_view_once();
     let android_companion = app.view_once_android_companion();
+    let update_state = app.update_state().clone();
+    let (update_status, update_btn_label, update_busy, update_is_install) = match &update_state {
+        crate::app::UpdateState::Idle => (
+            format!("Current version: v{}", crate::app::updater::current_version()),
+            "Check for updates".to_string(),
+            false,
+            false,
+        ),
+        crate::app::UpdateState::Checking => (
+            format!(
+                "v{} · Checking for updates…",
+                crate::app::updater::current_version()
+            ),
+            "Checking…".to_string(),
+            true,
+            false,
+        ),
+        crate::app::UpdateState::UpToDate => (
+            format!(
+                "You're up to date (v{})",
+                crate::app::updater::current_version()
+            ),
+            "Check again".to_string(),
+            false,
+            false,
+        ),
+        crate::app::UpdateState::Available { version, .. } => (
+            format!(
+                "Update available: {version} (installed: v{})",
+                crate::app::updater::current_version()
+            ),
+            format!("Install {version}"),
+            false,
+            true,
+        ),
+        crate::app::UpdateState::Downloading {
+            version,
+            progress_pct,
+        } => (
+            format!("Downloading {version} ({progress_pct}%)…"),
+            format!("{progress_pct}%"),
+            true,
+            false,
+        ),
+        crate::app::UpdateState::Error(err) => (
+            format!("Update check failed: {err}"),
+            "Retry".to_string(),
+            false,
+            false,
+        ),
+    };
+    let updates = group(
+        label("Updates", metrics, cx),
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(metrics.space_md())
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_size(metrics.text_body())
+                    .text_color(cx.theme().foreground)
+                    .child(update_status),
+            )
+            .child({
+                let btn = gpui_component::button::Button::new("settings-check-updates")
+                    .label(update_btn_label)
+                    .disabled(update_busy);
+                let btn = if update_is_install {
+                    btn.primary()
+                } else {
+                    btn.outline()
+                };
+                btn.on_click({
+                    let entity = entity.clone();
+                    move |_, _, cx| {
+                        entity.update(cx, |app, cx| {
+                            if update_is_install {
+                                app.trigger_update_action(cx);
+                            } else {
+                                app.check_for_updates(cx);
+                            }
+                        });
+                    }
+                })
+            }),
+        metrics,
+    );
     let experimental = group(
         label("Experimental", metrics, cx),
         div()
@@ -730,9 +820,10 @@ fn advanced(
                     .text_size(metrics.text_meta())
                     .text_color(cx.theme().muted_foreground)
                     .child(
-                        "Sends ClientProfile::android(\"13\") on the Noise handshake so WhatsApp \
+                        "Enabled by default on startup (no separate server or env var needed). \
+                         Sends ClientProfile::android(\"13\") on the Noise handshake so WhatsApp \
                          delivers new view-once media with mediaKey + directPath on desktop \
-                         (restart RWhatsapp after toggling; no re-pair required). Env override: \
+                         (restart RWhatsapp after toggling). Env override: \
                          RWHATSAPP_ANDROID_UA=1|smb|0.",
                     ),
             ),
@@ -770,7 +861,7 @@ fn advanced(
             metrics,
         ));
     }
-    stack.child(experimental).child(diagnostics).into_any_element()
+    stack.child(updates).child(experimental).child(diagnostics).into_any_element()
 }
 
 fn diagnostics(entity: Entity<WhatsAppApp>, metrics: Metrics, cx: &App) -> AnyElement {

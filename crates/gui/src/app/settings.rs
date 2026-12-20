@@ -807,7 +807,7 @@ fn experiments_path() -> Option<std::path::PathBuf> {
     Some(dir.join("RWhatsapp").join("experiments.json"))
 }
 
-fn load_experiment_bool(key: &str) -> bool {
+fn load_experiment_bool(key: &str, default: bool) -> bool {
     #[cfg(not(target_family = "wasm"))]
     {
         if let Some(path) = experiments_path()
@@ -817,20 +817,20 @@ fn load_experiment_bool(key: &str) -> bool {
             return value
                 .get(key)
                 .and_then(serde_json::Value::as_bool)
-                .unwrap_or(false);
+                .unwrap_or(default);
         }
     }
     #[cfg(target_family = "wasm")]
     let _ = key;
-    false
+    default
 }
 
 pub(crate) fn load_experimental_view_once() -> bool {
-    load_experiment_bool("experimental_view_once")
+    load_experiment_bool("experimental_view_once", true)
 }
 
 pub(crate) fn load_view_once_android_companion() -> bool {
-    load_experiment_bool("view_once_android_companion")
+    load_experiment_bool("view_once_android_companion", true)
 }
 
 pub(crate) fn save_experiments(experimental_view_once: bool, view_once_android_companion: bool) {

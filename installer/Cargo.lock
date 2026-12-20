@@ -129,7 +129,7 @@ dependencies = [
 
 [[package]]
 name = "rwhatsapp-setup"
-version = "0.4.24"
+version = "0.4.25"
 dependencies = [
  "windows",
  "windows-registry",
