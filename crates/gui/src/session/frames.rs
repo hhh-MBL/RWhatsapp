@@ -402,6 +402,13 @@ impl<'a> Frames<'a> {
                 }
                 None => debug!("a contact check arrived for a cancelled request"),
             },
+            DaemonMessage::MessageReceipts { id, report } => match take_pending(self.pending, id) {
+                Some(Awaiting::MessageReceipts(tx)) => {
+                    let _ = tx.send(Ok(report));
+                }
+                Some(waiting) => self.fail(waiting, &Failure::permanent("unexpected message receipts")),
+                None => debug!("message receipts arrived for a cancelled request"),
+            },
             DaemonMessage::StatusMutes { id, jids } => match take_pending(self.pending, id) {
                 Some(Awaiting::StatusMutes(tx)) => {
                     let _ = tx.send(Ok(jids));

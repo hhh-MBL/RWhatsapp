@@ -60,7 +60,8 @@ pub use protocol::{
     CallDeviceAction, CallDeviceReply, CameraPreviewFrame, ChatSummary, ClientRequest, ClientScope,
     ConnectionState, DaemonEvent, DaemonMessage, Download, EditMessage, EnsureAvatars,
     GroupMembers, InstallPlugin, LoadChats, LoadMessages, MAX_FORWARD_MESSAGES, MarkAudioPlayed,
-    MarkRead, MarkStatusWatched, MessagePreview, PageCursor, PairingCode, ProtocolError,
+    MarkRead, MarkStatusWatched, MessagePreview, MessageReceiptEntry, MessageReceiptStatus,
+    MessageReceiptsReport, PageCursor, PairingCode, ProtocolError,
     PublishStatusMedia, Request, RequestId, RequestPlaceholderResend, RevokeMessage, SendAudio,
     SendMedia, SendReaction, SendText, StateSnapshot, StateVersion, Typing, VotePoll,
 };

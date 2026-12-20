@@ -1142,6 +1142,9 @@ pub struct WhatsAppApp {
     view_once_revealed: std::collections::HashSet<String>,
     /// Unavailable view-once placeholders where the user asked the phone to resend.
     view_once_resend_requested: std::collections::HashSet<String>,
+    /// Loaded per-recipient Message Info receipts keyed by `(chat_jid, message_id)`.
+    message_receipts: Option<(String, String, Result<oxidezap_ipc::MessageReceiptsReport, String>)>,
+    message_receipts_loading: Option<(String, String)>,
     highlight_generation: u64,
     /// Cache of chat list data to avoid recomputation on every render.
     chat_list_cache: RefCell<Option<ChatListCache>>,
@@ -1839,6 +1842,8 @@ impl WhatsAppApp {
             view_once_android_companion: crate::app::settings::load_view_once_android_companion(),
             view_once_revealed: std::collections::HashSet::new(),
             view_once_resend_requested: std::collections::HashSet::new(),
+            message_receipts: None,
+            message_receipts_loading: None,
             highlight_generation: 0,
             chat_list_cache: RefCell::new(None),
             chat_cache_version: std::cell::Cell::new(0),

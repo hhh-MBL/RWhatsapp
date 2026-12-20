@@ -899,9 +899,31 @@ impl WhatsAppApp {
         cx: &mut Context<Self>,
     ) {
         self.right_drawer = Some(RightDrawer::MessageInfo {
-            chat_jid,
-            message_id,
+            chat_jid: chat_jid.clone(),
+            message_id: message_id.clone(),
         });
+        if let Some(client) = self.client.as_ref() {
+            let rx = client.message_receipts(&chat_jid, &message_id);
+            self.message_receipts_loading = Some((chat_jid.clone(), message_id.clone()));
+            self.message_receipts = None;
+            cx.spawn(async move |this, cx| {
+                let result = match rx.await {
+                    Ok(Ok(report)) => Ok(report),
+                    Ok(Err(err)) => Err(err.detail),
+                    Err(_) => Err("request cancelled".to_string()),
+                };
+                let _ = this.update(cx, |app, cx| {
+                    if app.message_receipts_loading.as_ref().map(|(c, m)| (c.as_str(), m.as_str()))
+                        == Some((chat_jid.as_str(), message_id.as_str()))
+                    {
+                        app.message_receipts_loading = None;
+                        app.message_receipts = Some((chat_jid, message_id, result));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
         cx.notify();
     }
 
@@ -1981,6 +2003,333 @@ impl WhatsAppApp {
             None => ("Received".to_string(), "Delivered".to_string()),
         };
 
+        let is_group_chat = chat_jid.ends_with("@g.us");
+        let is_audio_msg = msg
+            .media
+            .as_ref()
+            .is_some_and(|m| matches!(m.media_type, MediaType::Audio));
+        let receipt_report = self
+            .message_receipts
+            .as_ref()
+            .filter(|(c, m, _)| c == chat_jid && m == message_id)
+            .map(|(_, _, r)| r);
+        let receipts_loading = self.message_receipts_loading.as_ref()
+            == Some(&(chat_jid.to_string(), message_id.to_string()));
+
+        let format_receipt_time = |ts_ms: Option<i64>| -> String {
+            let Some(ms) = ts_ms else {
+                return "—".to_string();
+            };
+            let Some(dt) = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(ms) else {
+                return "—".to_string();
+            };
+            let local = dt.with_timezone(&chrono::Local);
+            let today = chrono::Local::now().date_naive();
+            if local.date_naive() == today {
+                format!("Today, {}", local.format("%H:%M"))
+            } else if local.date_naive() == today.pred_opt().unwrap_or(today) {
+                format!("Yesterday, {}", local.format("%H:%M"))
+            } else {
+                local.format("%d/%m/%Y, %H:%M").to_string()
+            }
+        };
+
+        let wa_blue = rgb(0x53BDEB);
+        let render_section_header = |icon: AnyElement, title: &'static str, count: Option<usize>| {
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .px(px(18.0))
+                .pt(px(16.0))
+                .pb(px(8.0))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(10.0))
+                        .child(icon)
+                        .child(
+                            div()
+                                .text_size(px(14.0))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(cx.theme().foreground)
+                                .child(title),
+                        ),
+                )
+                .children(count.map(|n| {
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(cx.theme().muted_foreground)
+                        .child(n.to_string())
+                }))
+        };
+
+        let render_person_row =
+            |user_jid: &str, display: &str, subtitle: String, show_divider: bool| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.0))
+                    .px(px(18.0))
+                    .py(px(10.0))
+                    .when(show_divider, |el| {
+                        el.border_b_1().border_color(cx.theme().border.opacity(0.45))
+                    })
+                    .child(Avatar::new(user_jid.to_string(), display, px(36.0)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.0))
+                            .child(
+                                div()
+                                    .text_size(px(14.0))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(cx.theme().foreground)
+                                    .truncate()
+                                    .child(display.to_string()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(subtitle),
+                            ),
+                    )
+            };
+
+        let mut details = div()
+            .flex()
+            .flex_col()
+            .w_full()
+            .border_b_1()
+            .border_color(cx.theme().border);
+
+        match receipt_report {
+            Some(Ok(report)) => {
+                use oxidezap_ipc::MessageReceiptStatus as S;
+                let played: Vec<_> = report.rows.iter().filter(|r| r.status == S::Played).collect();
+                let read: Vec<_> = report.rows.iter().filter(|r| r.status == S::Read).collect();
+                let delivered: Vec<_> = report
+                    .rows
+                    .iter()
+                    .filter(|r| r.status == S::Delivered)
+                    .collect();
+                let pending: Vec<_> = report
+                    .rows
+                    .iter()
+                    .filter(|r| r.status == S::Pending)
+                    .collect();
+                let show_audio = report.is_audio || is_audio_msg;
+
+                if show_audio {
+                    details = details.child(render_section_header(
+                        Icon::new(ProductIcon::Mic)
+                            .size(px(16.0))
+                            .text_color(wa_blue)
+                            .into_any_element(),
+                        "Played by",
+                        report.is_group.then_some(played.len()),
+                    ));
+                    if played.is_empty() {
+                        details = details.child(
+                            div()
+                                .px(px(18.0))
+                                .pb(px(12.0))
+                                .text_size(px(13.0))
+                                .text_color(cx.theme().muted_foreground)
+                                .child("—"),
+                        );
+                    } else {
+                        for (ix, row) in played.iter().enumerate() {
+                            let display = row
+                                .name
+                                .as_deref()
+                                .unwrap_or_else(|| row.user_jid.split('@').next().unwrap_or(&row.user_jid));
+                            details = details.child(render_person_row(
+                                &row.user_jid,
+                                display,
+                                format_receipt_time(row.timestamp_ms),
+                                ix + 1 < played.len(),
+                            ));
+                        }
+                    }
+                    details = details.child(div().h(px(1.0)).w_full().bg(cx.theme().border));
+                }
+
+                details = details.child(render_section_header(
+                    status_ticks(MessageStatus::Read, px(16.0), cx).into_any_element(),
+                    if report.is_group { "Read by" } else { "Read" },
+                    report.is_group.then_some(read.len()),
+                ));
+                if read.is_empty() {
+                    details = details.child(
+                        div()
+                            .px(px(18.0))
+                            .pb(px(12.0))
+                            .text_size(px(13.0))
+                            .text_color(cx.theme().muted_foreground)
+                            .child(if report.is_group {
+                                "—".to_string()
+                            } else {
+                                read_label.clone()
+                            }),
+                    );
+                } else {
+                    for (ix, row) in read.iter().enumerate() {
+                        let display = row
+                            .name
+                            .as_deref()
+                            .unwrap_or_else(|| row.user_jid.split('@').next().unwrap_or(&row.user_jid));
+                        details = details.child(render_person_row(
+                            &row.user_jid,
+                            display,
+                            format_receipt_time(row.timestamp_ms),
+                            ix + 1 < read.len(),
+                        ));
+                    }
+                }
+                details = details.child(div().h(px(1.0)).w_full().bg(cx.theme().border));
+
+                details = details.child(render_section_header(
+                    status_ticks(MessageStatus::Delivered, px(16.0), cx).into_any_element(),
+                    if report.is_group {
+                        "Delivered to"
+                    } else {
+                        "Delivered"
+                    },
+                    report.is_group.then_some(delivered.len()),
+                ));
+                if delivered.is_empty() {
+                    details = details.child(
+                        div()
+                            .px(px(18.0))
+                            .pb(px(12.0))
+                            .text_size(px(13.0))
+                            .text_color(cx.theme().muted_foreground)
+                            .child(if report.is_group {
+                                "—".to_string()
+                            } else {
+                                delivered_label.clone()
+                            }),
+                    );
+                } else {
+                    for (ix, row) in delivered.iter().enumerate() {
+                        let display = row
+                            .name
+                            .as_deref()
+                            .unwrap_or_else(|| row.user_jid.split('@').next().unwrap_or(&row.user_jid));
+                        details = details.child(render_person_row(
+                            &row.user_jid,
+                            display,
+                            format_receipt_time(row.timestamp_ms),
+                            ix + 1 < delivered.len(),
+                        ));
+                    }
+                }
+
+                if report.is_group && !pending.is_empty() {
+                    details = details
+                        .child(div().h(px(1.0)).w_full().bg(cx.theme().border))
+                        .child(render_section_header(
+                            Icon::new(ProductIcon::Clock)
+                                .size(px(15.0))
+                                .text_color(cx.theme().muted_foreground)
+                                .into_any_element(),
+                            "Remaining",
+                            Some(pending.len()),
+                        ));
+                    for (ix, row) in pending.iter().enumerate() {
+                        let display = row
+                            .name
+                            .as_deref()
+                            .unwrap_or_else(|| row.user_jid.split('@').next().unwrap_or(&row.user_jid));
+                        details = details.child(render_person_row(
+                            &row.user_jid,
+                            display,
+                            "Not delivered yet".to_string(),
+                            ix + 1 < pending.len(),
+                        ));
+                    }
+                }
+
+                details = details
+                    .child(div().h(px(1.0)).w_full().bg(cx.theme().border))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .px(px(18.0))
+                            .py(px(14.0))
+                            .child(
+                                div()
+                                    .text_size(px(14.0))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(cx.theme().foreground)
+                                    .child("Sent"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(sent_at),
+                            ),
+                    );
+            }
+            Some(Err(err)) => {
+                details = details.child(
+                    div()
+                        .p(px(18.0))
+                        .text_size(px(13.0))
+                        .text_color(cx.theme().muted_foreground)
+                        .child(format!("Could not load receipts: {err}")),
+                );
+            }
+            None => {
+                details = details
+                    .child(
+                        div()
+                            .p(px(18.0))
+                            .text_size(px(13.0))
+                            .text_color(cx.theme().muted_foreground)
+                            .child(if receipts_loading {
+                                if is_group_chat {
+                                    "Loading group receipts…"
+                                } else {
+                                    "Loading receipts…"
+                                }
+                            } else {
+                                "No receipt details yet"
+                            }),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .px(px(18.0))
+                            .pb(px(14.0))
+                            .child(
+                                div()
+                                    .text_size(px(14.0))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(cx.theme().foreground)
+                                    .child("Sent"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(sent_at),
+                            ),
+                    );
+            }
+        }
+
         div()
             .flex()
             .flex_col()
@@ -2037,90 +2386,7 @@ impl WhatsAppApp {
                                     ),
                             ),
                     )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .p(px(18.0))
-                            .gap(px(16.0))
-                            .border_b_1()
-                            .border_color(cx.theme().border)
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .justify_between()
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .items_center()
-                                            .gap(px(10.0))
-                                            .child(status_ticks(MessageStatus::Read, px(16.0), cx))
-                                            .child(
-                                                div()
-                                                    .text_size(px(14.5))
-                                                    .font_weight(gpui::FontWeight::MEDIUM)
-                                                    .text_color(cx.theme().foreground)
-                                                    .child("Read"),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_size(px(13.0))
-                                            .text_color(cx.theme().muted_foreground)
-                                            .child(read_label),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .justify_between()
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .items_center()
-                                            .gap(px(10.0))
-                                            .child(status_ticks(
-                                                MessageStatus::Delivered,
-                                                px(16.0),
-                                                cx,
-                                            ))
-                                            .child(
-                                                div()
-                                                    .text_size(px(14.5))
-                                                    .font_weight(gpui::FontWeight::MEDIUM)
-                                                    .text_color(cx.theme().foreground)
-                                                    .child("Delivered"),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_size(px(13.0))
-                                            .text_color(cx.theme().muted_foreground)
-                                            .child(delivered_label),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .justify_between()
-                                    .child(
-                                        div()
-                                            .text_size(px(14.5))
-                                            .font_weight(gpui::FontWeight::MEDIUM)
-                                            .text_color(cx.theme().foreground)
-                                            .child("Sent"),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_size(px(13.0))
-                                            .text_color(cx.theme().muted_foreground)
-                                            .child(sent_at),
-                                    ),
-                            ),
-                    )
+                    .child(details)
                     .child(
                         div().p(px(18.0)).child(
                             Button::new("msg-info-star")

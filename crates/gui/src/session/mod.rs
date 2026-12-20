@@ -331,6 +331,7 @@ type SyncedStickers = Vec<oxidezap_core::PickerSticker>;
 enum Awaiting {
     SyncedStickers(oneshot::Sender<Result<SyncedStickers, Failure>>),
     StatusMutes(oneshot::Sender<Result<Vec<String>, Failure>>),
+    MessageReceipts(oneshot::Sender<Result<oxidezap_ipc::MessageReceiptsReport, Failure>>),
     /// Whether a click-to-chat number is on WhatsApp, for the window to
     /// choose between an empty conversation and a notice.
     ContactCheck(oneshot::Sender<Result<CheckedNumber, Failure>>),
@@ -421,6 +422,7 @@ impl Awaiting {
             Self::StagedMutation { tx, .. } => tx.is_closed(),
             Self::SyncedStickers(tx) => tx.is_closed(),
             Self::StatusMutes(tx) => tx.is_closed(),
+            Self::MessageReceipts(tx) => tx.is_closed(),
             Self::ContactCheck(tx) => tx.is_closed(),
             Self::Download(tx) => tx.is_closed(),
             Self::Storage(tx) => tx.is_closed(),
@@ -465,6 +467,9 @@ impl Awaiting {
                 let _ = tx.send(Err(failure.clone()));
             }
             Self::StatusMutes(tx) => {
+                let _ = tx.send(Err(failure.clone()));
+            }
+            Self::MessageReceipts(tx) => {
                 let _ = tx.send(Err(failure.clone()));
             }
             Self::ContactCheck(tx) => {
@@ -1206,6 +1211,23 @@ impl SessionHandle {
     pub fn status_mutes(&self) -> oneshot::Receiver<Result<Vec<String>, Failure>> {
         let (tx, rx) = oneshot::channel();
         self.ask(ClientRequest::StatusMutes, Awaiting::StatusMutes(tx));
+        rx
+    }
+
+    /// Per-recipient delivery/read/played receipts for one outgoing message.
+    pub fn message_receipts(
+        &self,
+        chat_jid: &str,
+        message_id: &str,
+    ) -> oneshot::Receiver<Result<oxidezap_ipc::MessageReceiptsReport, Failure>> {
+        let (tx, rx) = oneshot::channel();
+        self.ask(
+            ClientRequest::GetMessageReceipts {
+                chat_jid: chat_jid.to_string(),
+                message_id: message_id.to_string(),
+            },
+            Awaiting::MessageReceipts(tx),
+        );
         rx
     }
 

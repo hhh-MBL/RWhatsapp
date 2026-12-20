@@ -121,6 +121,34 @@ pub struct BackfillFile {
     pub bytes: Vec<u8>,
 }
 
+/// Per-user receipt bucket for Message Info, ordered lowest to highest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum MessageReceiptState {
+    Pending,
+    Delivered,
+    Read,
+    Played,
+}
+
+/// One recipient's receipt row for Message Info.
+#[derive(Debug, Clone)]
+pub struct MessageReceiptRow {
+    pub user_jid: String,
+    pub name: Option<String>,
+    pub status: MessageReceiptState,
+    pub timestamp_ms: Option<i64>,
+}
+
+/// Full per-recipient receipt breakdown for one message.
+#[derive(Debug, Clone)]
+pub struct MessageReceiptsView {
+    pub chat_jid: String,
+    pub message_id: String,
+    pub is_group: bool,
+    pub is_audio: bool,
+    pub rows: Vec<MessageReceiptRow>,
+}
+
 /// What a media backfill attempted and fetched.
 #[derive(Debug, Clone)]
 pub struct BackfillReport {
@@ -430,6 +458,133 @@ impl WhatsAppClient {
                 );
             }
             Ok(())
+        })
+    }
+
+    /// Per-recipient delivery/read/played receipt breakdown for one message,
+    /// mirroring official WhatsApp's Message Info panel.
+    pub fn message_receipts(
+        &self,
+        chat_jid: String,
+        message_id: String,
+    ) -> Task<Result<MessageReceiptsView, String>> {
+        let session = self.session.clone();
+        self.exec.spawn(async move {
+            let chat: Jid = chat_jid
+                .parse()
+                .map_err(|_| "not a chat address".to_string())?;
+            let Some(live) = session.lock().await.clone() else {
+                return Err("no session yet".to_string());
+            };
+            let is_group = chat.is_group();
+            let stored = live
+                .chat_store
+                .message(&chat, &message_id)
+                .await
+                .map_err(|e| format!("database query failed: {e}"))?;
+            let is_audio = stored.as_ref().is_some_and(|m| {
+                matches!(
+                    m.kind,
+                    oxidezap_chat_store::MessageKind::Audio
+                        | oxidezap_chat_store::MessageKind::VoiceNote
+                )
+            });
+            let raw_receipts = live
+                .chat_store
+                .receipts(&chat, &message_id)
+                .await
+                .map_err(|e| format!("receipt query failed: {e}"))?;
+
+            // Deduplicate per bare user JID, keeping the highest status reached
+            // (`Played > Read > Delivered`) and the earliest timestamp at that state.
+            let mut by_user: std::collections::HashMap<String, (MessageReceiptState, Option<i64>)> =
+                std::collections::HashMap::new();
+            for entry in raw_receipts {
+                let state = match entry.status {
+                    oxidezap_chat_store::MessageStatus::Played => MessageReceiptState::Played,
+                    oxidezap_chat_store::MessageStatus::Read => MessageReceiptState::Read,
+                    oxidezap_chat_store::MessageStatus::Delivered => MessageReceiptState::Delivered,
+                    _ => continue,
+                };
+                let user = entry.user_jid.to_non_ad_string();
+                let ts = entry.timestamp.timestamp_millis();
+                by_user
+                    .entry(user)
+                    .and_modify(|cur| {
+                        if state > cur.0
+                            || (state == cur.0 && cur.1.is_none_or(|prev| ts < prev))
+                        {
+                            *cur = (state, Some(ts));
+                        }
+                    })
+                    .or_insert((state, Some(ts)));
+            }
+
+            // Build display-name lookup from the contact table so rows show real
+            // names instead of raw LIDs/phone numbers.
+            let mut names: std::collections::HashMap<String, String> =
+                std::collections::HashMap::new();
+            if let Ok(contacts) = live.chat_store.contacts(None, 20_000).await {
+                for c in contacts {
+                    if let Some(name) = c
+                        .alias
+                        .or(c.full_name)
+                        .or(c.first_name)
+                        .or(c.push_name)
+                        .or(c.business_name)
+                    {
+                        names.insert(c.jid.to_non_ad_string(), name);
+                    }
+                }
+            }
+
+            // In groups, also list every non-self participant who hasn't even
+            // received the message yet (matching WhatsApp's "Remaining" section).
+            if is_group {
+                let own = super::history::own_jids(&live.client);
+                if let Ok(info) = live.client.groups().routing_info(&chat).await {
+                    for member in &info.participants {
+                        let bare = member.to_non_ad_string();
+                        if own.contains(&bare) {
+                            continue;
+                        }
+                        by_user
+                            .entry(bare)
+                            .or_insert((MessageReceiptState::Pending, None));
+                    }
+                }
+            }
+
+            let mut rows: Vec<MessageReceiptRow> = Vec::with_capacity(by_user.len());
+            for (user_jid, (status, timestamp_ms)) in by_user {
+                let name = match names.get(&user_jid) {
+                    Some(n) => Some(n.clone()),
+                    None => match user_jid.parse::<Jid>() {
+                        Ok(bare) => live.names.known(&live.client, &bare, None).await,
+                        Err(_) => None,
+                    },
+                };
+                rows.push(MessageReceiptRow {
+                    user_jid,
+                    name,
+                    status,
+                    timestamp_ms,
+                });
+            }
+            rows.sort_by(|a, b| {
+                b.status
+                    .cmp(&a.status)
+                    .then_with(|| a.timestamp_ms.cmp(&b.timestamp_ms))
+                    .then_with(|| a.user_jid.cmp(&b.user_jid))
+            });
+
+            Ok(MessageReceiptsView {
+                chat_jid,
+                message_id,
+                is_group,
+                is_audio,
+                rows,
+            })
         })
     }
 

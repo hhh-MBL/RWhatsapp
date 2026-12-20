@@ -157,6 +157,62 @@ impl Bridge {
                 });
                 None
             }
+            Action::GetMessageReceipts {
+                id,
+                chat_jid,
+                message_id,
+                answer_to,
+            } => {
+                let Some(permit) = self.permit() else {
+                    let _ = reply.send(too_busy());
+                    return None;
+                };
+                let task = client.message_receipts(chat_jid, message_id);
+                let _ = reply.send(CommandOutcome::Accepted);
+                oxidezap_session::spawn(async move {
+                    let result = match task.await {
+                        Ok(Ok(view)) => {
+                            let rows = view
+                                .rows
+                                .into_iter()
+                                .map(|r| oxidezap_ipc::MessageReceiptEntry {
+                                    user_jid: r.user_jid,
+                                    name: r.name,
+                                    status: match r.status {
+                                        oxidezap_session::MessageReceiptState::Pending => {
+                                            oxidezap_ipc::MessageReceiptStatus::Pending
+                                        }
+                                        oxidezap_session::MessageReceiptState::Delivered => {
+                                            oxidezap_ipc::MessageReceiptStatus::Delivered
+                                        }
+                                        oxidezap_session::MessageReceiptState::Read => {
+                                            oxidezap_ipc::MessageReceiptStatus::Read
+                                        }
+                                        oxidezap_session::MessageReceiptState::Played => {
+                                            oxidezap_ipc::MessageReceiptStatus::Played
+                                        }
+                                    },
+                                    timestamp_ms: r.timestamp_ms,
+                                })
+                                .collect();
+                            Ok(DaemonMessage::MessageReceipts {
+                                id,
+                                report: oxidezap_ipc::MessageReceiptsReport {
+                                    chat_jid: view.chat_jid,
+                                    message_id: view.message_id,
+                                    is_group: view.is_group,
+                                    is_audio: view.is_audio,
+                                    rows,
+                                },
+                            })
+                        }
+                        other => mutation_answer(id, other),
+                    };
+                    answer_now(&answer_to, answered(id, result));
+                    drop(permit);
+                });
+                None
+            }
             Action::StatusMutes { id, answer_to } => {
                 let Some(permit) = self.permit() else {
                     let _ = reply.send(too_busy());
@@ -1659,6 +1715,7 @@ impl Bridge {
             | Action::PublishStatus { .. }
             | Action::PublishStatusMedia { .. }
             | Action::CheckContact { .. }
+            | Action::GetMessageReceipts { .. }
             | Action::StatusMutes { .. }
             | Action::SyncedStickers { .. }
             | Action::ReuseComposerMedia { .. } => {

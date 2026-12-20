@@ -24,7 +24,6 @@ use crate::app::BubbleIds;
 use crate::app::{MessageListCache, TimelineItem, WhatsAppApp};
 use crate::components::message_bubble::render_encryption_notice;
 use crate::components::message_bubble::{AudioProgress, BubbleProps};
-use crate::components::parts;
 use crate::components::{Avatar, BubbleText, EmptyState, ProductIcon, render_message_bubble};
 use crate::responsive::ResponsiveLayout;
 use crate::theme::{ActiveProductTheme as _, Metrics};
@@ -841,8 +840,6 @@ fn render_typing(
 ) -> impl IntoElement + use<> {
     let typists = summary.typists.clone();
     let overflow = summary.overflow();
-    let label = crate::i18n::Language::current().typing(summary, is_group, false);
-    let subtle = parts::subtle(cx);
     let bubble_bg = cx.product().hsla(cx.product().palette.message_received);
     let bubble_border = cx.theme().border.opacity(0.35);
 
@@ -895,31 +892,16 @@ fn render_typing(
         .child(
             div()
                 .flex()
-                .flex_col()
-                .gap(metrics.space_xs())
-                .when(is_group, |el| {
-                    el.child(
-                        div()
-                            .font_family(cx.theme().mono_font_family.clone())
-                            .text_size(metrics.text_micro())
-                            .text_color(subtle)
-                            .child(label),
-                    )
-                })
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .px(metrics.space_sm())
-                        .py(metrics.space_xs())
-                        .rounded(metrics.radius_lg())
-                        .rounded_tl(metrics.radius_bubble_tail())
-                        .bg(bubble_bg)
-                        .border_1()
-                        .border_color(bubble_border)
-                        .child(indicator),
-                ),
+                .items_center()
+                .justify_center()
+                .px(metrics.space_sm())
+                .py(metrics.space_xs())
+                .rounded(metrics.radius_lg())
+                .rounded_tl(metrics.radius_bubble_tail())
+                .bg(bubble_bg)
+                .border_1()
+                .border_color(bubble_border)
+                .child(indicator),
         )
 }
 

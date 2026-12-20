@@ -278,6 +278,27 @@ pub(super) async fn handle_request(
         ClientRequest::RequestPlaceholderResend(request) => {
             acted(dispatch(hub, commands, Action::RequestPlaceholderResend(request)).await)
         }
+        ClientRequest::GetMessageReceipts {
+            chat_jid,
+            message_id,
+        } => {
+            let id = match addressed(id, "message receipts need an id to answer under") {
+                Ok(id) => id,
+                Err(refusal) => return refusal,
+            };
+            out_of_band(
+                hub,
+                commands,
+                id,
+                Action::GetMessageReceipts {
+                    id,
+                    chat_jid,
+                    message_id,
+                    answer_to: outbox.clone(),
+                },
+            )
+            .await
+        }
         ClientRequest::CallDevices(request) => {
             let id = match addressed(id, "a device request needs an id") {
                 Ok(id) => id,

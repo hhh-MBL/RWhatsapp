@@ -427,6 +427,11 @@ pub enum DaemonMessage {
     },
     /// The addresses whose status updates the account has muted.
     StatusMutes { id: RequestId, jids: Vec<String> },
+    /// Per-recipient delivery/read/played receipts for one outgoing message.
+    MessageReceipts {
+        id: RequestId,
+        report: MessageReceiptsReport,
+    },
     /// Device work answered only to the front end that requested it.
     CallDevices {
         id: RequestId,
@@ -962,6 +967,37 @@ pub struct RequestPlaceholderResend {
     pub message_id: String,
 }
 
+/// Receipt bucket matching official WhatsApp's Message Info panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MessageReceiptStatus {
+    Pending,
+    Delivered,
+    Read,
+    Played,
+}
+
+/// One participant's receipt state inside Message Info.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MessageReceiptEntry {
+    pub user_jid: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub status: MessageReceiptStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timestamp_ms: Option<i64>,
+}
+
+/// Complete Message Info receipt breakdown for one message.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MessageReceiptsReport {
+    pub chat_jid: String,
+    pub message_id: String,
+    pub is_group: bool,
+    pub is_audio: bool,
+    pub rows: Vec<MessageReceiptEntry>,
+}
+
 /// One page of a chat's messages. See [`ClientRequest::LoadMessages`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LoadMessages {
@@ -1192,6 +1228,12 @@ pub enum ClientRequest {
     /// message placeholder through PDO (`PLACEHOLDER_MESSAGE_RESEND`).
     /// Usually refused by WhatsApp for view-once media.
     RequestPlaceholderResend(RequestPlaceholderResend),
+    /// Per-recipient delivery/read/played receipts for one outgoing message,
+    /// answered with [`DaemonMessage::MessageReceipts`].
+    GetMessageReceipts {
+        chat_jid: String,
+        message_id: String,
+    },
     /// One page of a chat's messages, older than `before`.
     ///
     /// Answered with [`DaemonMessage::Messages`] under the request's id. This

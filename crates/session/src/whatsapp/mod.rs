@@ -77,7 +77,7 @@ pub use groups::{
 };
 pub use ops::{
     BackfillFile, BackfillReport, ChannelView, ContactCheckView, ContactView, HistoryCoverage,
-    PollView,
+    MessageReceiptRow, MessageReceiptState, MessageReceiptsView, PollView,
 };
 pub use outgoing::OutgoingFile;
 pub use paging::ReadBoundary;

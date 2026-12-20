@@ -87,6 +87,13 @@ pub enum Action {
     VotePoll(oxidezap_ipc::VotePoll),
     /// Experimental: ask the primary phone via PDO to resend a placeholder message.
     RequestPlaceholderResend(oxidezap_ipc::RequestPlaceholderResend),
+    /// Per-recipient delivery/read/played receipts for one outgoing message.
+    GetMessageReceipts {
+        id: RequestId,
+        chat_jid: String,
+        message_id: String,
+        answer_to: Outbox,
+    },
     /// Fetch media and answer on `answer_to` rather than through the command's
     /// own reply, which resolves in microseconds while this takes seconds.
     Download {
