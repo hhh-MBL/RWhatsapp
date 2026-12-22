@@ -20,11 +20,11 @@ This is not a claim that an arbitrary unknown payload is a sticker pack.
 ## Evidence
 
 Static analysis on 2026-10-29 of whatspec commit
-[`eb16f595d455d8b0b3f7966a59444f4f9894c127`](https://github.com/oxidezap/whatspec/tree/eb16f595d455d8b0b3f7966a59444f4f9894c127),
+[`eb16f595d455d8b0b3f7966a59444f4f9894c127`](https://github.com/rwhatsapp/whatspec/tree/eb16f595d455d8b0b3f7966a59444f4f9894c127),
 schema 4.4.0, WhatsApp Web 2.3000.1047483476. All 579 bundles were checked
 against the lock's hash/size multiset and set hash
 `05609307e68b0f6ccfd2a121a573049999e38b752cfe7155ebbe5c661805751b`.
-The exact [release asset](https://github.com/oxidezap/whatspec/releases/download/bundle-store/bundles-2.3000.1047483476-05609307e68b0f6ccfd2a121a573049999e38b752cfe7155ebbe5c661805751b.tar.xz)
+The exact [release asset](https://github.com/rwhatsapp/whatspec/releases/download/bundle-store/bundles-2.3000.1047483476-05609307e68b0f6ccfd2a121a573049999e38b752cfe7155ebbe5c661805751b.tar.xz)
 has SHA-256 `22243b9c2ff18a66cea8fd66551821fe0f9f09786d107e2be8284637db86c349`.
 Acorn parsed the complete relevant bundles without recovery, then extracted whole
 `__d` definitions. Offsets below are bytes in bundle

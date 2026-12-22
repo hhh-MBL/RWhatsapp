@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::store::{Backing, ReplaceError};
-use oxidezap_plugin_abi::outcome;
+use rwhatsapp_plugin_abi::outcome;
 
 /// How much one plugin may keep.
 ///
@@ -362,7 +362,7 @@ mod tests {
     impl TempDir {
         fn new(tag: &str) -> Self {
             let path = std::env::temp_dir().join(format!(
-                "oxidezap-kv-{tag}-{}-{:?}",
+                "rwhatsapp-kv-{tag}-{}-{:?}",
                 std::process::id(),
                 std::thread::current().id()
             ));

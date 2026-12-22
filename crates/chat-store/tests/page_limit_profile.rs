@@ -8,7 +8,7 @@
 
 mod common;
 use common::*;
-use oxidezap_chat_store::StoredMessage;
+use rwhatsapp_chat_store::StoredMessage;
 use portable_atomic::AtomicU64;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicBool, Ordering};

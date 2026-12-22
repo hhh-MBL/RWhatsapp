@@ -1,6 +1,6 @@
 # Receiving deliberately shared group history
 
-Investigation for [client #245](https://github.com/oxidezap/client/issues/245),
+Investigation for [client #245](https://github.com/rwhatsapp/client/issues/245),
 2026-10-22. Static protocol analysis and synthetic SQLite tests only. No account
 was connected, and the issue author's authenticated observation was not repeated.
 
@@ -13,7 +13,7 @@ WhatsApp Web snapshot is `2.3000.1047483476`, with 579 bundles and set hash
 `05609307e68b0f6ccfd2a121a573049999e38b752cfe7155ebbe5c661805751b`.
 This identifies preserved bytes, not today's deployed WhatsApp service.
 
-The [exact release asset](https://github.com/oxidezap/whatspec/releases/download/bundle-store/bundles-2.3000.1047483476-05609307e68b0f6ccfd2a121a573049999e38b752cfe7155ebbe5c661805751b.tar.xz)
+The [exact release asset](https://github.com/rwhatsapp/whatspec/releases/download/bundle-store/bundles-2.3000.1047483476-05609307e68b0f6ccfd2a121a573049999e38b752cfe7155ebbe5c661805751b.tar.xz)
 was already cached. Its SHA-256 is
 `22243b9c2ff18a66cea8fd66551821fe0f9f09786d107e2be8284637db86c349`,
 matching the release asset digest. All 579 individual sizes and SHA-256 hashes
@@ -38,8 +38,8 @@ Relevant modules and half-open byte ranges are below.
 | `WAWebGenerateMessageHistoryBundleProto` | `f588ee2f033b87e018a3be34a37ec1347d8b6b8700de539e6be31481b29c4690` | 1299976..1300973 |
 | `WAWebGenerateMessageHistoryNoticeProto` | `f588ee2f033b87e018a3be34a37ec1347d8b6b8700de539e6be31481b29c4690` | 1300975..1301605 |
 
-The [manifest](https://github.com/oxidezap/whatspec/blob/46f630441389e703e04ff3fc012192cf80fdd4ba/generated/manifest.json)
-and [lock](https://github.com/oxidezap/whatspec/blob/46f630441389e703e04ff3fc012192cf80fdd4ba/generated/bundles.lock.json)
+The [manifest](https://github.com/rwhatsapp/whatspec/blob/46f630441389e703e04ff3fc012192cf80fdd4ba/generated/manifest.json)
+and [lock](https://github.com/rwhatsapp/whatspec/blob/46f630441389e703e04ff3fc012192cf80fdd4ba/generated/bundles.lock.json)
 are the reproducible index. Diagnostics include incoming drops for two nonliteral
 attributes and seven shadowed callback reads. Notification diagnostics report five degraded shapes and one drop each for
 unresolved action tables, nonliteral attributes, byte content and shadowed
@@ -125,8 +125,8 @@ server timing remain outside the synthetic tests.
 Local final validation used the normal Cargo cache with two build jobs:
 
 - `cargo fmt --all -- --check` passed.
-- `cargo clippy -p oxidezap-chat-store -p oxidezap-session --all-targets --all-features -j 2 -- -D warnings` passed.
-- `cargo nextest run -p oxidezap-chat-store -p oxidezap-session --all-features --build-jobs 2 --test-threads 2` passed all 672 tests, with two intentional skips.
+- `cargo clippy -p rwhatsapp-chat-store -p rwhatsapp-session --all-targets --all-features -j 2 -- -D warnings` passed.
+- `cargo nextest run -p rwhatsapp-chat-store -p rwhatsapp-session --all-features --build-jobs 2 --test-threads 2` passed all 672 tests, with two intentional skips.
 - Both crates' doctests completed without failures, with three ignored examples.
 
 The exact same `tests/regression_245.rs`, SHA-256

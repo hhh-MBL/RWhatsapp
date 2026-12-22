@@ -21,7 +21,7 @@ use crate::app::WhatsAppApp;
 use crate::components::Avatar;
 use crate::session::MediaCache;
 use crate::theme::Metrics;
-use oxidezap_core::PollContent;
+use rwhatsapp_core::PollContent;
 
 /// One poll bubble's body: question, select mode hint, and option rows.
 #[allow(clippy::too_many_arguments)]

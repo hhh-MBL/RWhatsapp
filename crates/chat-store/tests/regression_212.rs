@@ -1291,7 +1291,7 @@ async fn deleted_lid_full_repair_merges_duplicate_without_losing_phone_read_coun
 #[tokio::test]
 async fn local_revoke_placeholders_do_not_exhaust_history_read_coverage() {
     let (store, chat_store) = test_store().await;
-    let future = oxidezap_core::time::now_utc() + chrono::Duration::hours(1);
+    let future = rwhatsapp_core::time::now_utc() + chrono::Duration::hours(1);
     for n in 0..257 {
         chat_store
             .record_revoke_target(

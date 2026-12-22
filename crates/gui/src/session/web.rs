@@ -21,7 +21,7 @@
 
 use std::sync::Arc;
 
-use oxidezap_ipc::web::{self, FromSocket};
+use rwhatsapp_ipc::web::{self, FromSocket};
 use wasm_bindgen_futures::spawn_local;
 
 use super::Session;
@@ -42,7 +42,7 @@ use super::sink::Events;
 /// arrives as a close on the event stream, which the front end already
 /// handles as a lost connection and retries.
 pub(super) async fn connect(
-    account: oxidezap_core::AccountId,
+    account: rwhatsapp_core::AccountId,
 ) -> std::io::Result<(Session, Events)> {
     connect_scoped(false, account).await
 }
@@ -52,12 +52,12 @@ pub(super) async fn connect(
 /// No account, no session events, no call video: the requests it carries are
 /// the process-wide ones. See `attach::begin_control`.
 pub(super) async fn connect_control() -> std::io::Result<(Session, Events)> {
-    connect_scoped(true, oxidezap_core::AccountId::LEGACY).await
+    connect_scoped(true, rwhatsapp_core::AccountId::LEGACY).await
 }
 
 async fn connect_scoped(
     control: bool,
-    account: oxidezap_core::AccountId,
+    account: rwhatsapp_core::AccountId,
 ) -> std::io::Result<(Session, Events)> {
     // Nobody named a daemon, so there is nothing to attach to and no reason
     // to look: this page runs its own. Naming one is how somebody chooses the

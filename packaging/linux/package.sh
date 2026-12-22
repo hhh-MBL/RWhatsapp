@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Build and package OxideZap for Linux (<arch> is x86_64 or aarch64, <label> the version as the
+# Build and package RWhatsapp for Linux (<arch> is x86_64 or aarch64, <label> the version as the
 # release names it: `nightly`, a tag such as v0.2.0, or the Cargo.toml version locally):
 #
-#   $DIST/oxidezap-<label>-linux-<arch>.AppImage        any distro with glibc >= the build host's
-#   $DIST/oxidezap-<label>-linux-<arch>.AppImage.zsync  delta updates (needs zsyncmake)
-#   $DIST/oxidezap-<label>-linux-<arch>.deb             Debian, Ubuntu, Mint, Pop!_OS, ...
-#   $DIST/oxidezap-<label>-linux-<arch>.rpm             Fedora, openSUSE, RHEL, ...
-#   $DIST/oxidezap-<label>-linux-<arch>-fhs.tar.gz      FHS-style tree (bin/, share/), the
+#   $DIST/rwhatsapp-<label>-linux-<arch>.AppImage        any distro with glibc >= the build host's
+#   $DIST/rwhatsapp-<label>-linux-<arch>.AppImage.zsync  delta updates (needs zsyncmake)
+#   $DIST/rwhatsapp-<label>-linux-<arch>.deb             Debian, Ubuntu, Mint, Pop!_OS, ...
+#   $DIST/rwhatsapp-<label>-linux-<arch>.rpm             Fedora, openSUSE, RHEL, ...
+#   $DIST/rwhatsapp-<label>-linux-<arch>-fhs.tar.gz      FHS-style tree (bin/, share/), the
 #                                                       Flatpak bundle's input; not the release
 #                                                       archive, which build.yml writes
 #
@@ -17,8 +17,8 @@
 # at verified pins into $CARGO_TARGET_DIR. Build on an old distro (CI: Ubuntu 22.04, glibc 2.35)
 # so the binaries run on newer ones. Optional: desktop-file-validate, appstreamcli, zsyncmake
 # (the zsync package) for the AppImage's .zsync. --skip-build packages the three binaries in
-# $CARGO_TARGET_DIR/[$CARGO_BUILD_TARGET/]release as they are. OXIDEZAP_VERSION sets the
-# version (packaging/env.sh), OXIDEZAP_MAINTAINER the deb/rpm maintainer.
+# $CARGO_TARGET_DIR/[$CARGO_BUILD_TARGET/]release as they are. RWHATSAPP_VERSION sets the
+# version (packaging/env.sh), RWHATSAPP_MAINTAINER the deb/rpm maintainer.
 set -euo pipefail
 # Packaged files and directories get 644/755 whatever the caller's umask.
 umask 022
@@ -29,11 +29,11 @@ HERE="$ROOT/packaging/linux"
 . "$HERE/verified-download.sh"
 # The window's app id, the .desktop file and the icon name (APP_ID in
 # crates/gui/src/platform/window_identity.rs).
-DESKTOP_ID=org.oxidezap.client.local
-# The AppStream component id (packaging/linux/org.oxidezap.client.local.metainfo.xml.in).
-COMPONENT_ID=io.github.oxidezap.client
+DESKTOP_ID=org.rwhatsapp.client.local
+# The AppStream component id (packaging/linux/org.rwhatsapp.client.local.metainfo.xml.in).
+COMPONENT_ID=io.github.rwhatsapp.client
 # All three ship together: the window and the CLI start the daemon beside themselves.
-BINARIES=(oxidezap oxidezapd oxidezap-cli)
+BINARIES=(rwhatsapp rwhatsapp-daemon rwhatsapp-cli)
 
 SKIP_BUILD=0
 FORMATS="appimage deb rpm tar"
@@ -53,13 +53,13 @@ case "$ARCH" in
   *) echo "unsupported architecture $ARCH" >&2; exit 2 ;;
 esac
 # The project's creator, as the first commit records him.
-export OXIDEZAP_MAINTAINER="${OXIDEZAP_MAINTAINER:-João Lucas <jlucaso@hotmail.com>}"
-BASENAME="oxidezap-$LABEL-linux-$ARCH"
+export RWHATSAPP_MAINTAINER="${RWHATSAPP_MAINTAINER:-João Lucas <jlucaso@hotmail.com>}"
+BASENAME="rwhatsapp-$LABEL-linux-$ARCH"
 
-echo "==> OxideZap $VERSION ($LABEL) for Linux $ARCH ($FORMATS)"
+echo "==> RWhatsapp $VERSION ($LABEL) for Linux $ARCH ($FORMATS)"
 
 if [[ "$SKIP_BUILD" = 0 ]]; then
-  (cd "$ROOT" && cargo build --release --locked --bin oxidezap --bin oxidezapd --bin oxidezap-cli)
+  (cd "$ROOT" && cargo build --release --locked --bin rwhatsapp --bin rwhatsapp-daemon --bin rwhatsapp-cli)
 fi
 # cargo puts a --target (or CARGO_BUILD_TARGET) build one directory deeper.
 BIN="$CARGO_TARGET_DIR/${CARGO_BUILD_TARGET:+$CARGO_BUILD_TARGET/}release"
@@ -81,8 +81,8 @@ sed -e "s/@VERSION@/$VERSION/g" -e "s/@DATE@/$BUILD_DATE/g" \
   "$HERE/$DESKTOP_ID.metainfo.xml.in" >"$STAGE/usr/share/metainfo/$COMPONENT_ID.metainfo.xml"
 mkdir -p "$STAGE/usr/share/icons"
 cp -R "$HERE/hicolor" "$STAGE/usr/share/icons/"
-mkdir -p "$STAGE/usr/share/doc/oxidezap"
-copy_docs "$STAGE/usr/share/doc/oxidezap"
+mkdir -p "$STAGE/usr/share/doc/rwhatsapp"
+copy_docs "$STAGE/usr/share/doc/rwhatsapp"
 
 if command -v desktop-file-validate >/dev/null; then
   desktop-file-validate "$STAGE/usr/share/applications/$DESKTOP_ID.desktop"
@@ -100,14 +100,14 @@ echo "needs glibc >= $GLIBC_MIN"
 
 # The CLI is the one binary that runs without a display or a session: a broken link or a missing
 # library shows here rather than on a user's machine.
-"$STAGE/usr/bin/oxidezap-cli" --help >/dev/null
+"$STAGE/usr/bin/rwhatsapp-cli" --help >/dev/null
 # Its shell completions, which it prints itself and which call it back for each word.
-CLI="$STAGE/usr/bin/oxidezap-cli"
+CLI="$STAGE/usr/bin/rwhatsapp-cli"
 mkdir -p "$STAGE/usr/share/bash-completion/completions" "$STAGE/usr/share/zsh/site-functions" \
   "$STAGE/usr/share/fish/vendor_completions.d"
-"$CLI" completion --shell bash >"$STAGE/usr/share/bash-completion/completions/oxidezap-cli"
-"$CLI" completion --shell zsh >"$STAGE/usr/share/zsh/site-functions/_oxidezap-cli"
-"$CLI" completion --shell fish >"$STAGE/usr/share/fish/vendor_completions.d/oxidezap-cli.fish"
+"$CLI" completion --shell bash >"$STAGE/usr/share/bash-completion/completions/rwhatsapp-cli"
+"$CLI" completion --shell zsh >"$STAGE/usr/share/zsh/site-functions/_rwhatsapp-cli"
+"$CLI" completion --shell fish >"$STAGE/usr/share/fish/vendor_completions.d/rwhatsapp-cli.fish"
 
 has() { case " $FORMATS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
@@ -133,7 +133,7 @@ fi
 
 # ---- AppImage -----------------------------------------------------------------------------------
 if has appimage; then
-  APPDIR="$WORK/OxideZap.AppDir"
+  APPDIR="$WORK/RWhatsapp.AppDir"
   cp -R "$STAGE" "$APPDIR"
   mkdir -p "$APPDIR/usr/lib"
   # Wayland is loaded dynamically. GPU loaders and drivers come from the host.
@@ -160,7 +160,7 @@ if has appimage; then
   # AppRun is a script, not a symlink: it installs the .desktop entry and icons into
   # $XDG_DATA_HOME before launching, so Wayland compositors can resolve the window's
   # app_id to our icon instead of the generic Wayland logo (opt-out env in the script
-  # header), and `--cli` runs oxidezap-cli. Covered by apprun-test.sh and apprun-cli-test.sh.
+  # header), and `--cli` runs rwhatsapp-cli. Covered by apprun-test.sh and apprun-cli-test.sh.
   install -Dm755 "$HERE/AppRun" "$APPDIR/AppRun"
   cp "$HERE/$DESKTOP_ID.desktop" "$APPDIR/$DESKTOP_ID.desktop"
   cp "$HERE/hicolor/256x256/apps/$DESKTOP_ID.png" "$APPDIR/$DESKTOP_ID.png"
@@ -209,8 +209,8 @@ if has appimage; then
   # each AppImage on GitHub Releases. A nightly follows the rolling `nightly` release (a
   # pre-release, which `latest` skips); anything else follows `latest`, the newest release that
   # is not a pre-release. A fork's builds point at its own releases through GITHUB_REPOSITORY.
-  REPO="${GITHUB_REPOSITORY:-oxidezap/client}"
-  UPDATE_INFO="gh-releases-zsync|${REPO%%/*}|${REPO#*/}|$CHANNEL|oxidezap-*-linux-$ARCH.AppImage.zsync"
+  REPO="${GITHUB_REPOSITORY:-rwhatsapp/client}"
+  UPDATE_INFO="gh-releases-zsync|${REPO%%/*}|${REPO#*/}|$CHANNEL|rwhatsapp-*-linux-$ARCH.AppImage.zsync"
   # Extract-and-run: works without FUSE (containers, CI). The output embeds the static runtime,
   # so users don't need libfuse2 either. With zsyncmake on the host appimagetool also writes the
   # .zsync, into its working directory, hence the cd.

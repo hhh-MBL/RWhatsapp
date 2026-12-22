@@ -10,7 +10,7 @@ use std::cell::Cell;
 use std::hint::black_box;
 use std::time::Instant;
 
-use oxidezap_wire::dto::MessageDto;
+use rwhatsapp_wire::dto::MessageDto;
 use serde::Serialize;
 
 thread_local! {

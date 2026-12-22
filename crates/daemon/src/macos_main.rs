@@ -23,7 +23,7 @@ use crate::tray::macos::MacTray;
 /// `gave_up` remembers a start that failed, so it is not retried (and logged)
 /// every second: the next attempt waits for the setting to turn off and on.
 fn settle_tray(tray: Option<MacTray>, hub: &Arc<TrayHub>, gave_up: &mut bool) -> Option<MacTray> {
-    let wanted = oxidezap_ipc::background::keep_running();
+    let wanted = rwhatsapp_ipc::background::keep_running();
     if !wanted {
         *gave_up = false;
     }
@@ -75,7 +75,7 @@ pub fn run(runtime: tokio::runtime::Runtime, hub: Arc<TrayHub>) -> Result<()> {
     let mut tray = settle_tray(None, &hub, &mut tray_failed);
 
     let worker = std::thread::Builder::new()
-        .name("oxidezap-main".to_string())
+        .name("rwhatsapp-main".to_string())
         .spawn({
             let hub = Arc::clone(&hub);
             move || {

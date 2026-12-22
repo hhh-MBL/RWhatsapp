@@ -6,7 +6,7 @@
 //! what someone who opened one is usually doing.
 
 use gpui::{Context, FocusHandle};
-use oxidezap_core::{ChatMessage, MediaType};
+use rwhatsapp_core::{ChatMessage, MediaType};
 
 /// The picture on screen full size, and the keyboard it takes while it is.
 ///
@@ -307,7 +307,7 @@ fn is_viewable(message: &ChatMessage) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use oxidezap_core::MediaContent;
+    use rwhatsapp_core::MediaContent;
 
     fn message(id: &str, media: Option<MediaContent>) -> ChatMessage {
         let mut message = ChatMessage::new_incoming(

@@ -2,17 +2,17 @@
 <!-- AppStream metadata (software centres). Template: package.sh substitutes @VERSION@ and
      @DATE@ from Cargo.toml (or the release's version) and the build date. -->
 <component type="desktop-application">
-  <id>io.github.oxidezap.client</id>
+  <id>io.github.rwhatsapp.client</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
-  <name>OxideZap</name>
+  <name>RWhatsapp</name>
   <summary>Unofficial WhatsApp client</summary>
-  <developer id="io.github.oxidezap">
+  <developer id="io.github.rwhatsapp">
     <name>João Lucas</name>
   </developer>
   <description>
     <p>
-      OxideZap is an unofficial WhatsApp client written in Rust, built on whatsapp-rust.
+      RWhatsapp is an unofficial WhatsApp client written in Rust, built on whatsapp-rust.
       It is not affiliated with, endorsed by, or connected to WhatsApp or Meta.
     </p>
     <p>
@@ -26,11 +26,11 @@
     </ul>
   </description>
   <!-- The desktop id is the window's app id, so docks pair the window with it. -->
-  <launchable type="desktop-id">org.oxidezap.client.local.desktop</launchable>
-  <icon type="stock">org.oxidezap.client.local</icon>
+  <launchable type="desktop-id">org.rwhatsapp.client.local.desktop</launchable>
+  <icon type="stock">org.rwhatsapp.client.local</icon>
   <!-- Only url types known to appstream 0.15 (Ubuntu 22.04, where CI validates): no vcs-browser. -->
-  <url type="homepage">https://github.com/oxidezap/client</url>
-  <url type="bugtracker">https://github.com/oxidezap/client/issues</url>
+  <url type="homepage">https://github.com/rwhatsapp/client</url>
+  <url type="bugtracker">https://github.com/rwhatsapp/client/issues</url>
   <categories>
     <category>Network</category>
     <category>InstantMessaging</category>
@@ -46,9 +46,9 @@
     <control>pointing</control>
   </supports>
   <provides>
-    <binary>oxidezap</binary>
-    <binary>oxidezapd</binary>
-    <binary>oxidezap-cli</binary>
+    <binary>rwhatsapp</binary>
+    <binary>rwhatsapp-daemon</binary>
+    <binary>rwhatsapp-cli</binary>
   </provides>
   <content_rating type="oars-1.1">
     <content_attribute id="social-chat">intense</content_attribute>

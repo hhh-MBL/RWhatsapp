@@ -33,7 +33,7 @@ const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 ///
 /// The footer draws the two lines below as links rather than as URLs, because
 /// a footer is three short lines and an address is longer than any of them.
-const REPOSITORY: &str = "https://github.com/oxidezap/client";
+const REPOSITORY: &str = "https://github.com/rwhatsapp/client";
 
 pub fn render_settings_view(
     app: &mut WhatsAppApp,
@@ -363,7 +363,7 @@ fn render_versions(metrics: Metrics, cx: &App) -> impl IntoElement + use<> {
                 .flex_row()
                 .items_center()
                 .gap(metrics.space_xs())
-                .child(format!("oxidezap {APP_VERSION}"))
+                .child(format!("rwhatsapp {APP_VERSION}"))
                 .children(build_revision().map(|rev| {
                     Link::new("settings-revision")
                         .href(format!("{REPOSITORY}/commit/{rev}"))
@@ -376,7 +376,7 @@ fn render_versions(metrics: Metrics, cx: &App) -> impl IntoElement + use<> {
             Link::new("settings-repository")
                 .href(REPOSITORY)
                 .text_size(metrics.text_micro())
-                .child("github.com/oxidezap/client"),
+                .child("github.com/rwhatsapp/client"),
         )
 }
 
@@ -387,7 +387,7 @@ fn render_versions(metrics: Metrics, cx: &App) -> impl IntoElement + use<> {
 /// around it. Absent rather than `unknown`, so the line simply does not
 /// appear.
 fn build_revision() -> Option<&'static str> {
-    option_env!("OXIDEZAP_REV").filter(|rev| !rev.is_empty())
+    option_env!("RWHATSAPP_REV").filter(|rev| !rev.is_empty())
 }
 
 /// The library revision this binary was built against.
@@ -396,7 +396,7 @@ fn build_revision() -> Option<&'static str> {
 /// branch the workspace pins rather than inventing a number that would go
 /// stale silently.
 fn library_version() -> &'static str {
-    option_env!("OXIDEZAP_LIB_REV").unwrap_or("git")
+    option_env!("RWHATSAPP_LIB_REV").unwrap_or("git")
 }
 
 fn description_for(section: SettingsSection) -> Option<&'static str> {

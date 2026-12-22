@@ -21,7 +21,7 @@ use crate::types::{
     ChatNotificationMetadata, ContactEntry, MediaRef, MessageCoverage, MessageCursor, MessageKind,
     MessageStatus, ReactionEntry, ReceiptEntry, StoredMessage,
 };
-use oxidezap_core::{STATUS_BROADCAST_JID, StatusPostKey};
+use rwhatsapp_core::{STATUS_BROADCAST_JID, StatusPostKey};
 
 /// A conversation's durable read verdicts at one point in time.
 /// Reuse within an offline batch; live arrivals should request fresh state.

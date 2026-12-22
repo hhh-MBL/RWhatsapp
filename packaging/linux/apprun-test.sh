@@ -7,27 +7,27 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-APP_ID=org.oxidezap.client.local
+APP_ID=org.rwhatsapp.client.local
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 # Fake AppDir with the real AppRun, .desktop template, icons, and a stub binary.
-APPDIR="$TMP/OxideZap.AppDir"
+APPDIR="$TMP/RWhatsapp.AppDir"
 mkdir -p "$APPDIR/usr/bin"
 install -Dm755 "$HERE/AppRun" "$APPDIR/AppRun"
 install -Dm644 "$HERE/$APP_ID.desktop" "$APPDIR/usr/share/applications/$APP_ID.desktop"
 mkdir -p "$APPDIR/usr/share/icons"
 cp -R "$HERE/hicolor" "$APPDIR/usr/share/icons/"
-printf '#!/bin/sh\necho "stub: $*"\n' >"$APPDIR/usr/bin/oxidezap"
-chmod +x "$APPDIR/usr/bin/oxidezap"
+printf '#!/bin/sh\necho "stub: $*"\n' >"$APPDIR/usr/bin/rwhatsapp"
+chmod +x "$APPDIR/usr/bin/rwhatsapp"
 
-APPIMAGE="$TMP/oxidezap test.AppImage" # spaces on purpose: Exec must stay quoted
+APPIMAGE="$TMP/rwhatsapp test.AppImage" # spaces on purpose: Exec must stay quoted
 : >"$APPIMAGE"
 export APPIMAGE
 export HOME="$TMP/home"
 export XDG_DATA_HOME="$HOME/.local/share"
-unset DESKTOPINTEGRATION OXIDEZAP_NO_DESKTOP_INTEGRATION
+unset DESKTOPINTEGRATION RWHATSAPP_NO_DESKTOP_INTEGRATION
 mkdir -p "$HOME"
 
 fail() {
@@ -76,7 +76,7 @@ grep -Fxq "Exec=\"$(readlink -f "$APPIMAGE")\" %u" "$DESKTOP" || fail "Exec not 
 
 # Customized launch options and metadata survive launches and relocation .
 old_path="$(readlink -f "$APPIMAGE")"
-sed -i "s|^Exec=.*|Exec=env WAYLAND_DISPLAY= \"$old_path\" --custom|; s|^Name=.*|Name=My OxideZap|" "$DESKTOP"
+sed -i "s|^Exec=.*|Exec=env WAYLAND_DISPLAY= \"$old_path\" --custom|; s|^Name=.*|Name=My RWhatsapp|" "$DESKTOP"
 printf '\nX-User-Setting=keep me\n' >>"$DESKTOP"
 cp "$DESKTOP" "$TMP/custom.desktop"
 before="$(stat -c %i "$DESKTOP")"
@@ -87,7 +87,7 @@ mv "$APPIMAGE" "$TMP/new version.AppImage"
 export APPIMAGE="$TMP/new version.AppImage"
 "$APPDIR/AppRun" >/dev/null
 grep -Fxq "Exec=env WAYLAND_DISPLAY= \"$APPIMAGE\" --custom" "$DESKTOP" || fail "custom Exec not relocated"
-grep -Fxq 'Name=My OxideZap' "$DESKTOP" || fail "custom Name lost"
+grep -Fxq 'Name=My RWhatsapp' "$DESKTOP" || fail "custom Name lost"
 grep -Fxq 'X-User-Setting=keep me' "$DESKTOP" || fail "custom key lost"
 
 # Packaged updates apply only to untouched keys; user deletions stay deleted.
@@ -95,7 +95,7 @@ sed -i '/^Comment=/d' "$DESKTOP"
 sed -i 's/^Name=.*/Name=Packaged update/; s/^Categories=.*/Categories=Graphics;/; s/^Comment=.*/Comment=Updated description/' "$APPDIR/usr/share/applications/$APP_ID.desktop"
 printf '\nX-New-Packaged-Key=added\n' >>"$APPDIR/usr/share/applications/$APP_ID.desktop"
 "$APPDIR/AppRun" >/dev/null
-grep -Fxq 'Name=My OxideZap' "$DESKTOP" || fail "packaged update erased custom Name"
+grep -Fxq 'Name=My RWhatsapp' "$DESKTOP" || fail "packaged update erased custom Name"
 grep -Fxq 'Categories=Graphics;' "$DESKTOP" || fail "untouched metadata not updated"
 grep -q '^Comment=' "$DESKTOP" && fail "user deletion undone"
 grep -Fxq 'X-New-Packaged-Key=added' "$DESKTOP" || fail "new packaged key missing"
@@ -128,7 +128,7 @@ for invalid in empty garbage missing-exec; do
   case "$invalid" in
     empty) : >"$baseline" ;;
     garbage) printf 'not a desktop entry\n' >"$baseline" ;;
-    missing-exec) printf '[Desktop Entry]\nType=Application\nName=OxideZap\n' >"$baseline" ;;
+    missing-exec) printf '[Desktop Entry]\nType=Application\nName=RWhatsapp\n' >"$baseline" ;;
   esac
   sed -i '/^Comment=/d; /^StartupNotify=/d' "$DESKTOP"
   cp "$DESKTOP" "$TMP/before-invalid.desktop"
@@ -202,8 +202,8 @@ rm -rf "$XDG_DATA_HOME"
 unreadable="$XDG_DATA_HOME/applications/00-unreadable.desktop"
 printf '[Desktop Entry]\nExec=/bin/false\n' >"$unreadable"
 chmod a-r "$unreadable"
-ext_desktop="$XDG_DATA_HOME/applications/appimagekit-oxidezap.desktop"
-printf '[Desktop Entry]\nType=Application\nName=OxideZap\nExec="%s"\nIcon=%s\n' "$(readlink -f "$APPIMAGE")" "$APP_ID" >"$ext_desktop"
+ext_desktop="$XDG_DATA_HOME/applications/appimagekit-rwhatsapp.desktop"
+printf '[Desktop Entry]\nType=Application\nName=RWhatsapp\nExec="%s"\nIcon=%s\n' "$(readlink -f "$APPIMAGE")" "$APP_ID" >"$ext_desktop"
 "$APPDIR/AppRun" >/dev/null || fail "launch with external integrator desktop entry exited non-zero"
 [[ ! -e "$DESKTOP" ]] || fail "duplicate desktop entry kept alongside external integrator entry"
 [[ -f "$ext_desktop" ]] || fail "external integrator desktop entry removed"
@@ -224,8 +224,8 @@ DESKTOPINTEGRATION=AppImageLauncher "$APPDIR/AppRun" >/dev/null || fail "second 
 [[ -f "$DESKTOP" ]] || fail "DESKTOPINTEGRATION removed the desktop entry on a later launch"
 [[ "$before" = "$(stat -c %i "$DESKTOP")" ]] || fail "desktop entry rewritten under DESKTOPINTEGRATION although unchanged"
 # A real integrator entry still wins, including when DESKTOPINTEGRATION is also set.
-ext_desktop="$XDG_DATA_HOME/applications/appimagekit-oxidezap.desktop"
-printf '[Desktop Entry]\nType=Application\nName=OxideZap\nExec="%s"\nIcon=%s\n' "$(readlink -f "$APPIMAGE")" "$APP_ID" >"$ext_desktop"
+ext_desktop="$XDG_DATA_HOME/applications/appimagekit-rwhatsapp.desktop"
+printf '[Desktop Entry]\nType=Application\nName=RWhatsapp\nExec="%s"\nIcon=%s\n' "$(readlink -f "$APPIMAGE")" "$APP_ID" >"$ext_desktop"
 DESKTOPINTEGRATION=AppImageLauncher "$APPDIR/AppRun" >/dev/null || fail "launch with integrator entry and DESKTOPINTEGRATION exited non-zero"
 [[ ! -e "$DESKTOP" ]] || fail "duplicate desktop entry kept when an integrator entry exists"
 [[ -f "$ext_desktop" ]] || fail "external integrator desktop entry removed"
@@ -234,7 +234,7 @@ rm -f "$ext_desktop"
 
 # 8. Opt-out installs nothing.
 rm -rf "$XDG_DATA_HOME"
-OXIDEZAP_NO_DESKTOP_INTEGRATION=1 "$APPDIR/AppRun" >/dev/null || fail "opt-out launch exited non-zero"
+RWHATSAPP_NO_DESKTOP_INTEGRATION=1 "$APPDIR/AppRun" >/dev/null || fail "opt-out launch exited non-zero"
 [[ ! -e "$XDG_DATA_HOME" ]] || fail "opt-out still integrated"
 
 # 9. An unwritable data dir never blocks the launch.
@@ -256,17 +256,17 @@ out="$(APPIMAGE="$odd" "$APPDIR/AppRun" x)" || fail "launch with an odd path exi
 [[ "$out" = "stub: x" ]] || fail "odd path: $out"
 [[ ! -e "$XDG_DATA_HOME" ]] || fail "integrated an AppImage path that needs escaping"
 
-# 12. AM / AppMan: a oxidezap-AM.desktop launcher in the user's applications
+# 12. AM / AppMan: a rwhatsapp-AM.desktop launcher in the user's applications
 #     dir owns the menu entry. AppRun removes its own entry left from an earlier run,
 #     writes no second one and still installs the icons.
 rm -rf "$XDG_DATA_HOME"
 "$APPDIR/AppRun" >/dev/null || fail "launch before AM install exited non-zero"
 [[ -f "$DESKTOP" ]] || fail "no desktop entry before AM install"
-am_desktop="$XDG_DATA_HOME/applications/oxidezap-AM.desktop"
+am_desktop="$XDG_DATA_HOME/applications/rwhatsapp-AM.desktop"
 printf '[Desktop Entry]
 Type=Application
-Name=OxideZap
-Exec=oxidezap
+Name=RWhatsapp
+Exec=rwhatsapp
 Icon=%s
 ' "$APP_ID" >"$am_desktop"
 "$APPDIR/AppRun" >/dev/null || fail "launch with AM launcher exited non-zero"
@@ -282,15 +282,15 @@ rm -f "$am_desktop"
 # 14. The release archive's install-desktop.sh writes the same entry with Exec pointing at
 #     the extracted archive. AppRun keeps that Exec, as a user customization.
 rm -rf "$XDG_DATA_HOME"
-archive="$TMP/oxidezap-nightly-linux-x86_64"
+archive="$TMP/rwhatsapp-nightly-linux-x86_64"
 mkdir -p "$archive"
 cp "$HERE/install-desktop.sh" "$HERE/$APP_ID.png" "$archive/"
-for binary in oxidezap oxidezapd oxidezap-cli; do install -m755 /dev/null "$archive/$binary"; done
+for binary in rwhatsapp rwhatsapp-daemon rwhatsapp-cli; do install -m755 /dev/null "$archive/$binary"; done
 "$archive/install-desktop.sh" >/dev/null || fail "install-desktop.sh failed"
-grep -Fxq "Exec=\"$archive/oxidezap\" %u" "$DESKTOP" || fail "install-desktop.sh wrote an unexpected Exec"
+grep -Fxq "Exec=\"$archive/rwhatsapp\" %u" "$DESKTOP" || fail "install-desktop.sh wrote an unexpected Exec"
 grep -Fxq 'MimeType=x-scheme-handler/whatsapp;' "$DESKTOP" || fail "install-desktop.sh lost the scheme handler claim"
 "$APPDIR/AppRun" >/dev/null || fail "launch beside an archive install exited non-zero"
-grep -Fxq "Exec=\"$archive/oxidezap\" %u" "$DESKTOP" || fail "archive install's Exec replaced: $(grep '^Exec=' "$DESKTOP")"
+grep -Fxq "Exec=\"$archive/rwhatsapp\" %u" "$DESKTOP" || fail "archive install's Exec replaced: $(grep '^Exec=' "$DESKTOP")"
 [[ -f "$XDG_DATA_HOME/icons/hicolor/256x256/apps/$APP_ID.png" ]] || fail "icons missing beside an archive install"
 
 echo "AppRun desktop integration ok"

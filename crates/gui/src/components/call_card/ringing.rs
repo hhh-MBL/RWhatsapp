@@ -10,7 +10,7 @@ use gpui::{
 };
 use gpui_component::Icon;
 use gpui_component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
-use oxidezap_core::{IncomingCall, OutgoingCall};
+use rwhatsapp_core::{IncomingCall, OutgoingCall};
 
 use crate::app::WhatsAppApp;
 use crate::components::{Avatar, ProductIcon};

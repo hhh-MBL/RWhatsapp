@@ -34,7 +34,7 @@ upscaling is added. Session/logout guards reject late completions.
 Whatspec commit `eb16f595d455d8b0b3f7966a59444f4f9894c127`, schema `4.4.0`,
 WhatsApp Web `2.3000.1047483476`; analyzed 2026-10-29. The 579-bundle set hash is
 `05609307e68b0f6ccfd2a121a573049999e38b752cfe7155ebbe5c661805751b`.
-The [release asset](https://github.com/oxidezap/whatspec/releases/download/bundle-store/bundles-2.3000.1047483476-05609307e68b0f6ccfd2a121a573049999e38b752cfe7155ebbe5c661805751b.tar.xz)
+The [release asset](https://github.com/rwhatsapp/whatspec/releases/download/bundle-store/bundles-2.3000.1047483476-05609307e68b0f6ccfd2a121a573049999e38b752cfe7155ebbe5c661805751b.tar.xz)
 has SHA-256 `22243b9c2ff18a66cea8fd66551821fe0f9f09786d107e2be8284637db86c349`.
 Archive digest, complete hash/size multiset and set fingerprint were verified
 before AST extraction; duplicate module bodies were identical. Offsets are bytes.

@@ -122,7 +122,7 @@ async fn orphan_keeps_its_parent_and_media_across_reload_and_history() {
 
 #[test]
 fn dual_upload_types_require_the_matching_media_and_a_parent_key() {
-    use oxidezap_chat_store::{is_control_only, message_association, rendition_parent_key};
+    use rwhatsapp_chat_store::{is_control_only, message_association, rendition_parent_key};
     let mut video = wa::Message::default();
     video.video_message = MessageField::some(Default::default());
     // The live session consults this predicate before building a bubble.
@@ -323,10 +323,10 @@ async fn a_renditions_ack_keeps_the_chats_existing_activity_timestamp() {
 
 #[tokio::test]
 async fn tagged_hd_status_copies_stay_with_their_origin_and_out_of_the_feed() {
-    use oxidezap_core::StatusPostKey;
+    use rwhatsapp_core::StatusPostKey;
 
     let (_, store) = test_store().await;
-    let statuses = jid(oxidezap_core::STATUS_BROADCAST_JID);
+    let statuses = jid(rwhatsapp_core::STATUS_BROADCAST_JID);
     for origin in [GROUP, PEER] {
         for (id, at, msg) in [
             (

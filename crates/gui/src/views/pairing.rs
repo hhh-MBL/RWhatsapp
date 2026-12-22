@@ -8,7 +8,7 @@ use gpui_component::ActiveTheme as _;
 use super::centered_view;
 use crate::components::parts;
 use crate::theme::{ActiveProductTheme as _, Metrics};
-use oxidezap_core::{CachedQrCode, Issued, Lifetime};
+use rwhatsapp_core::{CachedQrCode, Issued, Lifetime};
 
 /// The QR code as PNG bytes, built once each time the code rotates.
 ///
@@ -229,7 +229,7 @@ fn render_expiry(
     cx: &App,
 ) -> impl IntoElement + use<> {
     let (left, remaining) = life
-        .map(|life| life.left_at(oxidezap_core::time::now_utc()))
+        .map(|life| life.left_at(rwhatsapp_core::time::now_utc()))
         .unwrap_or((0, 0.0));
     let subtle = parts::subtle(cx);
     // Running out is worth noticing before it happens.

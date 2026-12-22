@@ -12,8 +12,8 @@ mod desktop;
 mod drawers;
 pub(crate) fn preview_source<'a>(
     jid: &str,
-    media: &'a oxidezap_core::MediaContent,
-) -> Option<&'a oxidezap_core::DownloadableMedia> {
+    media: &'a rwhatsapp_core::MediaContent,
+) -> Option<&'a rwhatsapp_core::DownloadableMedia> {
     if !(media.data_is_preview || media.data.is_empty()) {
         return None;
     }
@@ -27,11 +27,11 @@ pub(crate) fn preview_source<'a>(
     // Mirror Official WhatsApp Desktop auto-download limits:
     // Photos <= 20 MB, Videos <= 16 MB, Audio <= 16 MB, Documents <= 10 MB, Stickers <= 2 MB.
     let max_bytes: u64 = match media.media_type {
-        oxidezap_core::MediaType::Image => 20 * 1024 * 1024,
-        oxidezap_core::MediaType::Video => 16 * 1024 * 1024,
-        oxidezap_core::MediaType::Audio => 16 * 1024 * 1024,
-        oxidezap_core::MediaType::Document => 10 * 1024 * 1024,
-        oxidezap_core::MediaType::Sticker => 2 * 1024 * 1024,
+        rwhatsapp_core::MediaType::Image => 20 * 1024 * 1024,
+        rwhatsapp_core::MediaType::Video => 16 * 1024 * 1024,
+        rwhatsapp_core::MediaType::Audio => 16 * 1024 * 1024,
+        rwhatsapp_core::MediaType::Document => 10 * 1024 * 1024,
+        rwhatsapp_core::MediaType::Sticker => 2 * 1024 * 1024,
     };
     media.downloadable.as_ref().filter(|d| {
         !d.is_thumbnail
@@ -369,7 +369,7 @@ use gpui_component::input::InputState;
 // Define our own actions since gpui-component's actions module is private
 actions!(chat_list, [SelectUp, SelectDown, ToggleSelectedCommunity]);
 actions!(
-    oxidezap,
+    rwhatsapp,
     [
         /// Move focus to the conversation search field.
         FocusSearch,
@@ -503,8 +503,8 @@ use crate::views::{
     render_loading_view, render_logged_out_view, render_pairing_view, render_refused_view,
     render_settings_view, render_syncing_view,
 };
-use oxidezap_audio::{AudioPlayer, AudioRecorder, encode_to_opus_ogg};
-use oxidezap_core::{
+use rwhatsapp_audio::{AudioPlayer, AudioRecorder, encode_to_opus_ogg};
+use rwhatsapp_core::{
     AppState, Availability, CachedQrCode, CallOutcome, CallRecord, CallState, Chat, ChatMessage,
     ComposingKind, DownloadableMedia, Ending, Issued, MediaContent, MessageStatus, OutgoingCall,
     PresenceRegistry, QuotedMessage, ReceiptType, Resend, Stage, SystemNotice, TypingSummary,
@@ -536,9 +536,9 @@ const MAX_VIDEO_PLAYERS: usize = 10;
 /// hundred megabytes of encoded bytes before `gpui` has decoded any of them —
 /// in a linear memory with a one-gigabyte ceiling that never shrinks.
 ///
-/// [`oxidezap_core::DECODED_IMAGE_BUDGET_BYTES`] is where the share comes
+/// [`rwhatsapp_core::DECODED_IMAGE_BUDGET_BYTES`] is where the share comes
 /// from, because the page's budgets are ceilings on one heap.
-const DECODED_IMAGE_BUDGET: usize = oxidezap_core::DECODED_IMAGE_BUDGET_BYTES as usize;
+const DECODED_IMAGE_BUDGET: usize = rwhatsapp_core::DECODED_IMAGE_BUDGET_BYTES as usize;
 
 /// The fewest decoded images the byte budget may leave in the cache.
 ///
@@ -640,7 +640,7 @@ fn default_media_name(message_id: &str, mime_type: &str) -> String {
         .iter()
         .rev()
         .collect();
-    format!("oxidezap-{suffix}.{extension}")
+    format!("rwhatsapp-{suffix}.{extension}")
 }
 
 /// Currently active media playback (mutual exclusion: only one media at a time)
@@ -1102,7 +1102,7 @@ pub struct WhatsAppApp {
     ///
     /// Kept while a newer answer is in flight: a roster a moment out of date
     /// is a better header than an empty one.
-    group_rosters: HashMap<String, oxidezap_core::GroupRoster>,
+    group_rosters: HashMap<String, rwhatsapp_core::GroupRoster>,
     /// The groups an ask is out for, so re-opening a conversation while its
     /// answer is on the way does not ask again. Emptied by the answer, or by
     /// the refusal that stands in for one.
@@ -1143,7 +1143,7 @@ pub struct WhatsAppApp {
     /// Unavailable view-once placeholders where the user asked the phone to resend.
     view_once_resend_requested: std::collections::HashSet<String>,
     /// Loaded per-recipient Message Info receipts keyed by `(chat_jid, message_id)`.
-    message_receipts: Option<(String, String, Result<oxidezap_ipc::MessageReceiptsReport, String>)>,
+    message_receipts: Option<(String, String, Result<rwhatsapp_ipc::MessageReceiptsReport, String>)>,
     message_receipts_loading: Option<(String, String)>,
     highlight_generation: u64,
     /// Cache of chat list data to avoid recomputation on every render.
@@ -1206,7 +1206,7 @@ pub struct WhatsAppApp {
     forward_pick: Option<forward::ForwardPick>,
     /// The broadcast grouped by author, against the message count it was
     /// built from.
-    status_feed_cache: RefCell<Option<(usize, oxidezap_core::StatusFeed)>>,
+    status_feed_cache: RefCell<Option<(usize, rwhatsapp_core::StatusFeed)>>,
     /// Redraws the status feed when its next update lapses. A status is the
     /// one thing that changes with nothing happening.
     #[allow(dead_code)]
@@ -1225,6 +1225,8 @@ pub struct WhatsAppApp {
     pinned_messages: HashMap<String, PinnedMessage>,
     /// Whether incoming message notifications play a chime sound.
     notification_sounds_enabled: bool,
+    /// Persistent global notification mute window (timed or forever).
+    notification_mute: NotificationMute,
     update_state: UpdateState,
 }
 
@@ -1360,6 +1362,137 @@ fn save_notification_sounds_enabled(enabled: bool) {
             let _ = std::fs::create_dir_all(parent);
         }
         let _ = std::fs::write(path, if enabled { "on" } else { "off" });
+    }
+}
+
+/// Persistent global mute state for incoming message notifications.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum NotificationMute {
+    #[default]
+    Off,
+    /// Muted until this Unix UTC timestamp in milliseconds.
+    Until(i64),
+    /// Muted indefinitely until explicitly turned back on.
+    Forever,
+}
+
+impl NotificationMute {
+    pub const ONE_HOUR_MS: i64 = 60 * 60 * 1000;
+    pub const FIVE_HOURS_MS: i64 = 5 * Self::ONE_HOUR_MS;
+    pub const ONE_DAY_MS: i64 = 24 * Self::ONE_HOUR_MS;
+    pub const ONE_WEEK_MS: i64 = 7 * Self::ONE_DAY_MS;
+
+    pub fn is_active_at(self, now_ms: i64) -> bool {
+        match self {
+            Self::Off => false,
+            Self::Until(until_ms) => now_ms < until_ms,
+            Self::Forever => true,
+        }
+    }
+
+    pub fn normalized_at(self, now_ms: i64) -> Self {
+        if self.is_active_at(now_ms) {
+            self
+        } else {
+            Self::Off
+        }
+    }
+
+    pub fn parse(raw: &str) -> Self {
+        let trimmed = raw.trim();
+        if trimmed.eq_ignore_ascii_case("forever") {
+            return Self::Forever;
+        }
+        if let Ok(until_ms) = trimmed.parse::<i64>()
+            && until_ms > 0
+        {
+            return Self::Until(until_ms);
+        }
+        Self::Off
+    }
+
+    pub fn encode(self) -> String {
+        match self {
+            Self::Off => "off".to_string(),
+            Self::Until(until_ms) => until_ms.to_string(),
+            Self::Forever => "forever".to_string(),
+        }
+    }
+
+    pub fn status_label(self, now_ms: i64) -> String {
+        match self.normalized_at(now_ms) {
+            Self::Off => "Notifications are on.".to_string(),
+            Self::Forever => {
+                "Muted forever until you turn them back on. Saved across restarts.".to_string()
+            }
+            Self::Until(until_ms) => {
+                let remaining_secs = ((until_ms - now_ms) / 1000).max(1);
+                let days = remaining_secs / 86_400;
+                let hours = (remaining_secs % 86_400) / 3_600;
+                let mins = (remaining_secs % 3_600) / 60;
+                let left = if days > 0 {
+                    format!("{days}d {hours}h")
+                } else if hours > 0 {
+                    format!("{hours}h {mins}m")
+                } else {
+                    format!("{}m", mins.max(1))
+                };
+                if let Some(dt) = chrono::DateTime::from_timestamp_millis(until_ms) {
+                    let local = dt.with_timezone(&chrono::Local);
+                    format!(
+                        "Muted for {left} more (until {}). Saved across restarts.",
+                        local.format("%d %b %H:%M")
+                    )
+                } else {
+                    format!("Muted for {left} more. Saved across restarts.")
+                }
+            }
+        }
+    }
+}
+
+fn notification_mute_path() -> Option<std::path::PathBuf> {
+    #[cfg(not(target_family = "wasm"))]
+    {
+        std::env::var_os("LOCALAPPDATA")
+            .map(std::path::PathBuf::from)
+            .map(|base| base.join("RWhatsapp").join("notifications-muted.txt"))
+    }
+    #[cfg(target_family = "wasm")]
+    {
+        None
+    }
+}
+
+fn load_notification_mute() -> NotificationMute {
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    notification_mute_path()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .map(|raw| NotificationMute::parse(&raw).normalized_at(now_ms))
+        .unwrap_or(NotificationMute::Off)
+}
+
+fn save_notification_mute(mute: NotificationMute) {
+    if let Some(path) = notification_mute_path() {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let encoded = mute.encode();
+        let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+        let wrote = std::fs::File::create(&tmp).and_then(|mut f| {
+            use std::io::Write as _;
+            f.write_all(encoded.as_bytes())?;
+            f.sync_all()
+        });
+        if wrote.is_ok() {
+            if std::fs::rename(&tmp, &path).is_err() {
+                let _ = std::fs::write(&path, encoded);
+                let _ = std::fs::remove_file(&tmp);
+            }
+        } else {
+            let _ = std::fs::remove_file(&tmp);
+            let _ = std::fs::write(&path, encoded);
+        }
     }
 }
 
@@ -1685,7 +1818,7 @@ impl WhatsAppApp {
                     // Raise this window and queue the intent; acting on it
                     // is deferred to the window handle, like a click.
                     FromDaemon::OpenChat { phone, text } => entity.update(cx, |app, cx| {
-                        app.queue_open_chat(oxidezap_core::SendIntent { phone, text });
+                        app.queue_open_chat(rwhatsapp_core::SendIntent { phone, text });
                         if let Some(window) = app.modal_window {
                             let _ = window.update(cx, |_, window, _| {
                                 window.activate_window();
@@ -1885,6 +2018,7 @@ impl WhatsAppApp {
             sender_avatars: HashMap::new(),
             pinned_messages: load_pinned_messages(),
             notification_sounds_enabled: load_notification_sounds_enabled(),
+            notification_mute: load_notification_mute(),
             update_state: UpdateState::default(),
         };
         #[cfg(all(target_os = "windows", not(test)))]
@@ -1906,6 +2040,35 @@ impl WhatsAppApp {
             save_notification_sounds_enabled(enabled);
             cx.notify();
         }
+    }
+
+    pub fn notification_mute(&self) -> NotificationMute {
+        self.notification_mute
+            .normalized_at(chrono::Utc::now().timestamp_millis())
+    }
+
+    pub fn notifications_muted_now(&self) -> bool {
+        self.notification_mute
+            .is_active_at(chrono::Utc::now().timestamp_millis())
+    }
+
+    pub fn set_notification_mute(&mut self, mute: NotificationMute, cx: &mut Context<Self>) {
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        let next = mute.normalized_at(now_ms);
+        self.notification_mute = next;
+        save_notification_mute(next);
+        if next != NotificationMute::Off {
+            crate::platform::clear_notifications();
+        }
+        let label = match next {
+            NotificationMute::Off => "Notifications turned back on.".to_string(),
+            NotificationMute::Forever => {
+                "Notifications disabled forever until you turn them back on.".to_string()
+            }
+            NotificationMute::Until(_) => next.status_label(now_ms),
+        };
+        self.notify_user(label, crate::app::notices::Tone::Info, cx);
+        cx.notify();
     }
 
     pub fn pinned_message_for(&self, chat_jid: &str) -> Option<PinnedMessage> {
@@ -3788,7 +3951,7 @@ impl WhatsAppApp {
     }
 
     /// Who is in `jid`, as far as this window has been told.
-    pub fn group_members(&self, jid: &str) -> Option<&oxidezap_core::GroupRoster> {
+    pub fn group_members(&self, jid: &str) -> Option<&rwhatsapp_core::GroupRoster> {
         self.group_rosters.get(jid)
     }
 
@@ -4195,7 +4358,7 @@ impl WhatsAppApp {
         message.quoted = quoted;
         self.ensure_chat(jid);
         self.add_message_to_chat(jid, message, cx);
-        oxidezap_audio::play_ui_sound(oxidezap_audio::UiSound::MessageSent);
+        rwhatsapp_audio::play_ui_sound(rwhatsapp_audio::UiSound::MessageSent);
         cx.notify();
         true
     }
@@ -4530,10 +4693,10 @@ impl WhatsAppApp {
             // while the conversation is open in the foreground (unless muted).
             let is_muted = self.find_chat(&chat_jid).is_some_and(|c| {
                 c.muted_until
-                    .is_some_and(|t| t > oxidezap_core::time::now_utc())
+                    .is_some_and(|t| t > rwhatsapp_core::time::now_utc())
             });
-            if !is_muted && notification.is_none() {
-                oxidezap_audio::play_ui_sound(oxidezap_audio::UiSound::IncomingMessage);
+            if !is_muted && !self.notifications_muted_now() && notification.is_none() {
+                rwhatsapp_audio::play_ui_sound(rwhatsapp_audio::UiSound::IncomingMessage);
             }
         }
 
@@ -4558,6 +4721,9 @@ impl WhatsAppApp {
         notification_title: Option<String>,
         cx: &mut App,
     ) {
+        if self.notifications_muted_now() {
+            return;
+        }
         const REMEMBERED_MESSAGES: usize = 256;
 
         let key = (
@@ -4608,7 +4774,7 @@ impl WhatsAppApp {
             #[cfg(not(windows))]
             let custom = false;
             if !custom {
-                oxidezap_audio::play_ui_sound(oxidezap_audio::UiSound::IncomingMessage);
+                rwhatsapp_audio::play_ui_sound(rwhatsapp_audio::UiSound::IncomingMessage);
             }
         }
         // The native path can include a cached profile image as a content
@@ -5153,7 +5319,7 @@ fn notification_tag(jid: &str) -> String {
         hash ^= u64::from(*byte);
         hash = hash.wrapping_mul(1_099_511_628_211);
     }
-    format!("oxidezap-chat-{hash:016x}")
+    format!("rwhatsapp-chat-{hash:016x}")
 }
 
 fn notification_chat_jid(chats: &[Arc<Chat>], tag: &str) -> Option<String> {
@@ -5697,7 +5863,7 @@ mod tests {
         cx: &mut gpui::TestAppContext,
     ) {
         use crate::components::rich_text_selection::{MessageSelection, MessageTextSegment};
-        use oxidezap_core::{BusinessContent, BusinessKind};
+        use rwhatsapp_core::{BusinessContent, BusinessKind};
         cx.update(|cx| {
             gpui_component::init(cx);
             crate::theme::init(cx);
@@ -6018,7 +6184,7 @@ mod tests {
         cx: &mut gpui::TestAppContext,
     ) {
         cx.update(|cx| {
-            cx.set_app_identity("org.oxidezap.test", "OxideZap Test");
+            cx.set_app_identity("org.rwhatsapp.test", "RWhatsapp Test");
             gpui_component::init(cx);
             crate::theme::init(cx);
             init_app_bindings(cx);
@@ -6097,7 +6263,7 @@ mod tests {
         cx: &mut gpui::TestAppContext,
     ) {
         cx.update(|cx| {
-            cx.set_app_identity("org.oxidezap.test", "OxideZap Test");
+            cx.set_app_identity("org.rwhatsapp.test", "RWhatsapp Test");
             gpui_component::init(cx);
             crate::theme::init(cx);
             init_app_bindings(cx);
@@ -6187,7 +6353,7 @@ mod tests {
         cx: &mut gpui::TestAppContext,
     ) {
         let app = cx.update(|cx| {
-            cx.set_app_identity("org.oxidezap.test", "OxideZap Test");
+            cx.set_app_identity("org.rwhatsapp.test", "RWhatsapp Test");
             cx.new(|cx| {
                 let mut app = WhatsAppApp::new(cx);
                 app.chats.push(Arc::new(Chat::with_name(
@@ -6746,12 +6912,12 @@ mod tests {
     #[test]
     fn a_message_landing_under_the_typing_row_is_still_an_arrival() {
         let typing = Some(TypingSummary {
-            typists: vec![oxidezap_core::Typist {
+            typists: vec![rwhatsapp_core::Typist {
                 jid: "a@s.whatsapp.net".to_string(),
                 name: "A".to_string(),
             }],
             total: 1,
-            kind: oxidezap_core::ComposingKind::Text,
+            kind: rwhatsapp_core::ComposingKind::Text,
         });
         let before = MessageListCache::new(&messages_of(&["m1", "m2"]), false, typing.clone());
         let anchor = anchored("a@s.whatsapp.net", &before, same_layout());

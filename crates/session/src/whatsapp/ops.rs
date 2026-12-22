@@ -6,7 +6,7 @@
 //! wire in them. The daemon maps each onto its protocol DTOs, which is
 //! what keeps this crate from depending on the transport it serves.
 
-use oxidezap_chat_store::MessageCoverage;
+use rwhatsapp_chat_store::MessageCoverage;
 use whatsapp_rust::wacore::proto_helpers::MessageExt as _;
 use whatsapp_rust::wacore_binary::jid::{Jid, JidExt as _};
 use whatsapp_rust::waproto::whatsapp as wa;
@@ -71,14 +71,14 @@ pub struct ContactView {
 /// length alone before WhatsApp is ever asked.
 fn contact_check_digits(phone: &str) -> Result<String, String> {
     let digits: String = phone.chars().filter(|c| c.is_ascii_digit()).collect();
-    if digits.len() < oxidezap_core::MIN_PHONE_DIGITS {
+    if digits.len() < rwhatsapp_core::MIN_PHONE_DIGITS {
         return Err(format!("not a phone number: {phone}"));
     }
     Ok(digits)
 }
 
 /// An address-book row as the plain view the daemon maps onto its DTO.
-fn contact_view_of(entry: oxidezap_chat_store::ContactEntry) -> ContactView {
+fn contact_view_of(entry: rwhatsapp_chat_store::ContactEntry) -> ContactView {
     let jid = entry.jid.to_string();
     let phone = jid.split('@').next().map(str::to_string);
     let is_business = entry.business_name.is_some();
@@ -209,7 +209,7 @@ async fn status_exclusion_audience<Fut: std::future::Future<Output = Result<Jid,
 /// different product from the one on the phone.
 async fn status_audience(
     client: &std::sync::Arc<whatsapp_rust::Client>,
-    store: &oxidezap_chat_store::ChatStore,
+    store: &rwhatsapp_chat_store::ChatStore,
     explicit: Vec<Jid>,
 ) -> Result<(Vec<Jid>, whatsapp_rust::features::StatusPrivacySetting), String> {
     use whatsapp_rust::features::StatusPrivacySetting;
@@ -438,7 +438,7 @@ impl WhatsAppClient {
                 .vote_raw(&chat, &poll_id, &creator, &secret, &names)
                 .await
                 .map_err(|e| e.to_string())?;
-            let _ = ui.send(oxidezap_core::UiEvent::PollBallot {
+            let _ = ui.send(rwhatsapp_core::UiEvent::PollBallot {
                 chat_jid,
                 message_id: poll_id,
                 voter: "self".into(),
@@ -485,8 +485,8 @@ impl WhatsAppClient {
             let is_audio = stored.as_ref().is_some_and(|m| {
                 matches!(
                     m.kind,
-                    oxidezap_chat_store::MessageKind::Audio
-                        | oxidezap_chat_store::MessageKind::VoiceNote
+                    rwhatsapp_chat_store::MessageKind::Audio
+                        | rwhatsapp_chat_store::MessageKind::VoiceNote
                 )
             });
             let raw_receipts = live
@@ -501,9 +501,9 @@ impl WhatsAppClient {
                 std::collections::HashMap::new();
             for entry in raw_receipts {
                 let state = match entry.status {
-                    oxidezap_chat_store::MessageStatus::Played => MessageReceiptState::Played,
-                    oxidezap_chat_store::MessageStatus::Read => MessageReceiptState::Read,
-                    oxidezap_chat_store::MessageStatus::Delivered => MessageReceiptState::Delivered,
+                    rwhatsapp_chat_store::MessageStatus::Played => MessageReceiptState::Played,
+                    rwhatsapp_chat_store::MessageStatus::Read => MessageReceiptState::Read,
+                    rwhatsapp_chat_store::MessageStatus::Delivered => MessageReceiptState::Delivered,
                     _ => continue,
                 };
                 let user = entry.user_jid.to_non_ad_string();
@@ -677,7 +677,7 @@ impl WhatsAppClient {
                     break;
                 }
                 let page_is_short = rows.len() < limit;
-                before = rows.last().map(oxidezap_chat_store::MessageCursor::from);
+                before = rows.last().map(rwhatsapp_chat_store::MessageCursor::from);
                 polls.extend(
                     rows.into_iter()
                         .filter_map(poll_view_of)
@@ -812,7 +812,7 @@ impl WhatsAppClient {
 
             // The post is already on WhatsApp. A local write failure must
             // never prompt the user to send it a second time.
-            let now = oxidezap_core::time::now_utc();
+            let now = rwhatsapp_core::time::now_utc();
             if let Err(error) =
                 live.chat_store
                     .record_outgoing(&jid, result.message_id.as_str(), &message, now)
@@ -834,7 +834,7 @@ impl WhatsAppClient {
     pub fn send_status_media(
         &self,
         take: impl FnOnce() -> Option<Vec<u8>> + Send + 'static,
-        kind: oxidezap_core::OutgoingMedia,
+        kind: rwhatsapp_core::OutgoingMedia,
         mime_type: String,
         file_name: String,
         caption: Option<String>,
@@ -846,7 +846,7 @@ impl WhatsAppClient {
         self.exec.spawn(async move {
             if !matches!(
                 kind,
-                oxidezap_core::OutgoingMedia::Image | oxidezap_core::OutgoingMedia::Video
+                rwhatsapp_core::OutgoingMedia::Image | rwhatsapp_core::OutgoingMedia::Video
             ) {
                 return Err("a status can be text, a photo or a video".to_string());
             }
@@ -903,7 +903,7 @@ impl WhatsAppClient {
             // Already on WhatsApp: a failed local write must not invite a
             // second post.
             let jid = Jid::status_broadcast();
-            let now = oxidezap_core::time::now_utc();
+            let now = rwhatsapp_core::time::now_utc();
             if let Err(error) =
                 live.chat_store
                     .record_outgoing(&jid, result.message_id.as_str(), &message, now)
@@ -1367,27 +1367,80 @@ impl WhatsAppClient {
                 .ok_or_else(|| "message not found".to_string())?;
             let from_me = stored.from_me;
             let sender = stored.sender_jid.clone();
-            let mut downloadable = stored_to_chat_message(stored)
+            let raw_proto = stored.message.clone();
+            let existing_dl = stored_to_chat_message(stored)
                 .media
-                .and_then(|media| media.downloadable)
-                .ok_or_else(|| "that message carries no downloadable media".to_string())?;
-            let limits = whatsapp_rust::download::DownloadLimits::default();
-            match live.client.download(&downloadable, limits).await {
-                Ok(bytes) => return Ok(bytes),
-                Err(error)
-                    if !refresh_expired
-                        || chat.is_newsletter()
-                        || chat.is_status_broadcast()
-                        || !matches!(
-                            error,
-                            whatsapp_rust::download::ClientDownloadError::ReferenceRejected(_)
-                                | whatsapp_rust::download::ClientDownloadError::HostsUnreachable(_)
-                        ) =>
-                {
-                    return Err(error.to_string());
+                .and_then(|media| media.downloadable);
+            let mut downloadable = match existing_dl {
+                Some(dl) => {
+                    let limits = whatsapp_rust::download::DownloadLimits::default();
+                    match live.client.download(&dl, limits).await {
+                        Ok(bytes) => return Ok(bytes),
+                        Err(error)
+                            if !refresh_expired
+                                || chat.is_newsletter()
+                                || chat.is_status_broadcast()
+                                || !matches!(
+                                    error,
+                                    whatsapp_rust::download::ClientDownloadError::ReferenceRejected(_)
+                                        | whatsapp_rust::download::ClientDownloadError::HostsUnreachable(_)
+                                ) =>
+                        {
+                            return Err(error.to_string());
+                        }
+                        Err(_) => dl,
+                    }
                 }
-                Err(_) => {}
-            }
+                None if refresh_expired && !chat.is_newsletter() && !chat.is_status_broadcast() => {
+                    let Some(dl) = raw_proto
+                        .as_deref()
+                        .and_then(raw_media_reupload_stub)
+                    else {
+                        return Err("that message carries no downloadable media or media key".to_string());
+                    };
+                    let participant = (!from_me && super::participant_keyed_chat(&chat)).then_some(sender);
+                    let request = whatsapp_rust::features::MediaReuploadRequest {
+                        target: whatsapp_rust::MessageRef::new(
+                            &chat,
+                            whatsapp_rust::MessageId::new(&message_id).map_err(|e| e.to_string())?,
+                            participant.as_ref(),
+                            from_me,
+                        )
+                        .map_err(|e| e.to_string())?,
+                        media_key: dl
+                            .media_key
+                            .as_slice()
+                            .try_into()
+                            .map_err(|_| "media key must contain 32 bytes")?,
+                    };
+                    let result = live
+                        .client
+                        .media_reupload()
+                        .request(&request)
+                        .await
+                        .map_err(|e| format!("WhatsApp could not refresh the download: {e}"))?;
+                    let whatsapp_rust::wacore::media_retry::MediaRetryResult::Success {
+                        direct_path, ..
+                    } = result
+                    else {
+                        return Err(format!(
+                            "WhatsApp could not provide the original file: {result:?}"
+                        ));
+                    };
+                    let mut refreshed = dl;
+                    refreshed.direct_path = direct_path;
+                    refreshed.static_url = None;
+                    return live
+                        .client
+                        .download(
+                            &refreshed,
+                            whatsapp_rust::download::DownloadLimits::default(),
+                        )
+                        .await
+                        .map_err(|e| e.to_string());
+                }
+                None => return Err("that message carries no downloadable media".to_string()),
+            };
             let participant = (!from_me && super::participant_keyed_chat(&chat)).then_some(sender);
             let request = whatsapp_rust::features::MediaReuploadRequest {
                 target: whatsapp_rust::MessageRef::new(
@@ -1429,6 +1482,82 @@ impl WhatsAppClient {
         })
     }
 
+    /// List every chat stored locally (including archived), without the UI's
+    /// `HISTORY_CHAT_LIMIT` cap.
+    pub fn list_all_chats(&self) -> Task<Result<Vec<(String, Option<String>)>, String>> {
+        let session = self.session.clone();
+        self.exec.spawn(async move {
+            let Some(live) = session.lock().await.clone() else {
+                return Err("no session yet".to_string());
+            };
+            let chats = live
+                .chat_store
+                .chats(true, 10_000)
+                .await
+                .map_err(|e| format!("database query failed: {e}"))?;
+            Ok(chats
+                .into_iter()
+                .map(|c| (c.jid.to_string(), c.name))
+                .collect())
+        })
+    }
+
+    /// Walk every chat and every message page in the local store (no
+    /// `HISTORY_CHAT_LIMIT` or per-chat message cap) and return every view-once
+    /// message or view-once stub found.
+    pub fn scan_all_view_once(
+        &self,
+    ) -> Task<Result<Vec<(String, Option<String>, rwhatsapp_core::ChatMessage)>, String>> {
+        let session = self.session.clone();
+        self.exec.spawn(async move {
+            let Some(live) = session.lock().await.clone() else {
+                return Err("no session yet".to_string());
+            };
+            let chats = live
+                .chat_store
+                .chats(true, 10_000)
+                .await
+                .map_err(|e| format!("database query failed: {e}"))?;
+            let mut found = Vec::new();
+            for chat in chats {
+                let chat_jid_str = chat.jid.to_string();
+                let chat_name = chat.name.clone();
+                let mut cursor = None;
+                loop {
+                    let page = match live.chat_store.messages(&chat.jid, cursor, 500).await {
+                        Ok(p) => p,
+                        Err(e) => {
+                            log::warn!("scan_all_view_once skipped a chat page: {e}");
+                            break;
+                        }
+                    };
+                    if page.is_empty() {
+                        break;
+                    }
+                    let next_cursor = page.last().map(rwhatsapp_chat_store::MessageCursor::from);
+                    let page_len = page.len();
+                    for stored in page {
+                        let is_vo = stored.kind == rwhatsapp_chat_store::MessageKind::ViewOnce
+                            || stored
+                                .message
+                                .as_deref()
+                                .is_some_and(super::media::is_view_once_message);
+                        if !is_vo {
+                            continue;
+                        }
+                        let msg = stored_to_chat_message(stored);
+                        found.push((chat_jid_str.clone(), chat_name.clone(), msg));
+                    }
+                    if page_len < 500 {
+                        break;
+                    }
+                    cursor = next_cursor;
+                }
+            }
+            Ok(found)
+        })
+    }
+
     /// Ask the phone to re-upload expired media, returning the fresh path.
     pub fn retry_media(
         &self,
@@ -1456,7 +1585,7 @@ impl WhatsAppClient {
                 .and_then(|media| media.downloadable)
                 .ok_or_else(|| "that message carries no downloadable media".to_string())?;
             let (chat, message_id) = if chat.is_status_broadcast() {
-                let key = oxidezap_core::StatusPostKey::wire_key(
+                let key = rwhatsapp_core::StatusPostKey::wire_key(
                     &message_id,
                     &sender.to_string(),
                     from_me,
@@ -1501,7 +1630,7 @@ impl WhatsAppClient {
     pub fn list_starred(
         &self,
         limit: i64,
-    ) -> Task<Result<Vec<(String, oxidezap_core::ChatMessage)>, String>> {
+    ) -> Task<Result<Vec<(String, rwhatsapp_core::ChatMessage)>, String>> {
         let session = self.session.clone();
         self.exec.spawn(async move {
             let Some(live) = session.lock().await.clone() else {
@@ -1513,7 +1642,7 @@ impl WhatsAppClient {
                 .await
                 .map_err(|e| format!("database query failed: {e}"))?;
             let chats: Vec<String> = rows.iter().map(|s| s.chat_jid.to_string()).collect();
-            let mut messages: Vec<oxidezap_core::ChatMessage> =
+            let mut messages: Vec<rwhatsapp_core::ChatMessage> =
                 rows.into_iter().map(stored_to_chat_message).collect();
             Self::hydrate_sender_names(
                 &live.chat_store,
@@ -1779,7 +1908,7 @@ impl WhatsAppClient {
         &self,
         chat_jid: Option<String>,
         limit: i64,
-    ) -> Task<Result<Vec<(String, oxidezap_core::ChatMessage)>, String>> {
+    ) -> Task<Result<Vec<(String, rwhatsapp_core::ChatMessage)>, String>> {
         let session = self.session.clone();
         self.exec.spawn(async move {
             let chat = chat_jid
@@ -1797,7 +1926,7 @@ impl WhatsAppClient {
                 .await
                 .map_err(|e| format!("database query failed: {e}"))?;
             let chats: Vec<String> = rows.iter().map(|s| s.chat_jid.to_string()).collect();
-            let messages: Vec<oxidezap_core::ChatMessage> =
+            let messages: Vec<rwhatsapp_core::ChatMessage> =
                 rows.into_iter().map(stored_to_chat_message).collect();
             Ok(chats.into_iter().zip(messages).collect())
         })
@@ -1805,7 +1934,7 @@ impl WhatsAppClient {
 }
 
 /// A stored row as the poll its creation message describes.
-fn poll_view_of(stored: oxidezap_chat_store::StoredMessage) -> Option<PollView> {
+fn poll_view_of(stored: rwhatsapp_chat_store::StoredMessage) -> Option<PollView> {
     let proto = stored.message.as_deref()?;
     let creation = poll_creation_of(proto.get_base_message())?;
     Some(PollView {
@@ -1831,6 +1960,85 @@ fn channel_view_of(meta: whatsapp_rust::features::NewsletterMetadata) -> Channel
         subscriber_count: meta.subscriber_count,
         picture_url: meta.picture_url,
     }
+}
+
+/// Build a minimal `DownloadableMedia` from a raw proto carrying a 32-byte
+/// `media_key` even when `direct_path` or `file_enc_sha256` was stripped, so
+/// `media_reupload` can request a fresh CDN path from the primary phone.
+fn raw_media_reupload_stub(raw: &wa::Message) -> Option<rwhatsapp_core::DownloadableMedia> {
+    use wacore::download::MediaType as DownloadMediaType;
+    let base = rwhatsapp_chat_store::normalized_message(raw);
+    let make = |key: Option<&Vec<u8>>,
+                enc: Option<&Vec<u8>>,
+                sha: Option<&Vec<u8>>,
+                path: Option<&String>,
+                len: Option<u64>,
+                mime: Option<&String>,
+                kind: DownloadMediaType|
+     -> Option<rwhatsapp_core::DownloadableMedia> {
+        let key = key?;
+        if key.len() != 32 {
+            return None;
+        }
+        Some(rwhatsapp_core::DownloadableMedia {
+            direct_path: path.cloned().unwrap_or_default(),
+            media_key: key.clone(),
+            file_enc_sha256: enc.cloned().unwrap_or_default(),
+            file_sha256: sha.cloned().unwrap_or_default(),
+            static_url: None,
+            is_thumbnail: false,
+            file_length: len.unwrap_or(0),
+            mime_type: mime.cloned().unwrap_or_default(),
+            duration_secs: None,
+            download_type: kind,
+        })
+    };
+
+    if let Some(m) = base.image_message.as_option() {
+        return make(
+            m.media_key.as_ref(),
+            m.file_enc_sha256.as_ref(),
+            m.file_sha256.as_ref(),
+            m.direct_path.as_ref(),
+            m.file_length,
+            m.mimetype.as_ref(),
+            DownloadMediaType::Image,
+        );
+    }
+    if let Some(m) = base.ptv_message.as_option().or(base.video_message.as_option()) {
+        return make(
+            m.media_key.as_ref(),
+            m.file_enc_sha256.as_ref(),
+            m.file_sha256.as_ref(),
+            m.direct_path.as_ref(),
+            m.file_length,
+            m.mimetype.as_ref(),
+            DownloadMediaType::Video,
+        );
+    }
+    if let Some(m) = base.audio_message.as_option() {
+        return make(
+            m.media_key.as_ref(),
+            m.file_enc_sha256.as_ref(),
+            m.file_sha256.as_ref(),
+            m.direct_path.as_ref(),
+            m.file_length,
+            m.mimetype.as_ref(),
+            DownloadMediaType::Audio,
+        );
+    }
+    if let Some(m) = base.document_message.as_option() {
+        return make(
+            m.media_key.as_ref(),
+            m.file_enc_sha256.as_ref(),
+            m.file_sha256.as_ref(),
+            m.direct_path.as_ref(),
+            m.file_length,
+            m.mimetype.as_ref(),
+            DownloadMediaType::Document,
+        );
+    }
+    None
 }
 
 #[cfg(test)]
@@ -1859,7 +2067,7 @@ mod status_exclusion_tests {
         assert!(contact_check_digits("123456").is_err());
         assert!(contact_check_digits("").is_err());
         assert_eq!(
-            oxidezap_core::MIN_PHONE_DIGITS,
+            rwhatsapp_core::MIN_PHONE_DIGITS,
             7,
             "pinned where both sides read it"
         );

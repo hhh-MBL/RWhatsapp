@@ -134,13 +134,13 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # Three binaries, because they are one product now: the front end owns
-      # no WhatsApp session and starts `oxidezapd` beside itself when none is
-      # running, and `oxidezap-cli` is the scriptable front end onto that same
+      # no WhatsApp session and starts `rwhatsapp-daemon` beside itself when none is
+      # running, and `rwhatsapp-cli` is the scriptable front end onto that same
       # daemon. Shipping the UI alone would ship something that cannot connect
       # to anything, and shipping without the CLI would leave the feature
       # undiscoverable from the releases page.
       - name: Build
-        run: cargo build --release --target ${{ matrix.target }} --bin oxidezap --bin oxidezapd --bin oxidezap-cli
+        run: cargo build --release --target ${{ matrix.target }} --bin rwhatsapp --bin rwhatsapp-daemon --bin rwhatsapp-cli
 
       # The AppImage, deb and rpm, from the binaries just built and before the step below moves
       # them into the archive. nfpm builds the deb and rpm, zsync the AppImage's .zsync;
@@ -165,22 +165,22 @@ jobs:
           echo "$sha  $RUNNER_TEMP/nfpm.deb" | sha256sum -c -
           sudo dpkg -i "$RUNNER_TEMP/nfpm.deb"
 
-      # oxidezap-<version>-linux-<arch>.{AppImage,AppImage.zsync,deb,rpm}. The version is
+      # rwhatsapp-<version>-linux-<arch>.{AppImage,AppImage.zsync,deb,rpm}. The version is
       # validated by packaging/env.sh as the step below validates it; a name that is not a
       # version (`nightly`, `pr-<n>`) becomes a pre-release of the Cargo.toml version inside
       # the packages, and a nightly AppImage looks for its updates in the `nightly` release.
       - name: Package for Linux distributions
         if: runner.os == 'Linux'
         env:
-          OXIDEZAP_VERSION: ${{ inputs.version }}
+          RWHATSAPP_VERSION: ${{ inputs.version }}
           CARGO_BUILD_TARGET: ${{ matrix.target }}
         run: packaging/linux/package.sh --skip-build --formats "appimage deb rpm"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: runner.os == 'Linux'
         with:
-          name: oxidezap-${{ matrix.name }}-packages
-          path: dist/release/oxidezap-*
+          name: rwhatsapp-${{ matrix.name }}-packages
+          path: dist/release/rwhatsapp-*
           if-no-files-found: error
 
       - name: Package the binaries for their platform
@@ -208,24 +208,24 @@ jobs:
           # platform with `merge-multiple`, so three sets of identically named
           # binaries would land on top of each other and only one platform
           # would survive into the release.
-          out="oxidezap-$VERSION-$PLATFORM"
+          out="rwhatsapp-$VERSION-$PLATFORM"
           mkdir -p "$out"
           cp crates/gui/assets/fonts/noto-color-emoji/NotoColorEmoji-OFL.txt "$out/"
           if [ "${{ runner.os }}" = "Windows" ]; then
-            mv "target/$TARGET/release/oxidezap.exe" "$out/"
-            mv "target/$TARGET/release/oxidezapd.exe" "$out/"
-            mv "target/$TARGET/release/oxidezap-cli.exe" "$out/"
+            mv "target/$TARGET/release/RWhatsapp.exe" "$out/"
+            mv "target/$TARGET/release/RWhatsapp-daemon.exe" "$out/"
+            mv "target/$TARGET/release/rwhatsapp-cli.exe" "$out/"
             7z a -tzip "$out.zip" "$out" > /dev/null
             echo "ASSET=$out.zip" >> "$GITHUB_ENV"
           else
-            mv "target/$TARGET/release/oxidezap" "$out/"
-            mv "target/$TARGET/release/oxidezapd" "$out/"
-            mv "target/$TARGET/release/oxidezap-cli" "$out/"
+            mv "target/$TARGET/release/rwhatsapp" "$out/"
+            mv "target/$TARGET/release/rwhatsapp-daemon" "$out/"
+            mv "target/$TARGET/release/rwhatsapp-cli" "$out/"
             # Preserving the execute bit, which the bare binaries never had:
             # an archive can carry it where a raw asset download cannot.
-            chmod +x "$out/oxidezap" "$out/oxidezapd" "$out/oxidezap-cli"
+            chmod +x "$out/rwhatsapp" "$out/rwhatsapp-daemon" "$out/rwhatsapp-cli"
             if [ "${{ runner.os }}" = "Linux" ]; then
-              cp packaging/linux/install-desktop.sh packaging/linux/org.oxidezap.client.local.png "$out/"
+              cp packaging/linux/install-desktop.sh packaging/linux/org.rwhatsapp.client.local.png "$out/"
               chmod +x "$out/install-desktop.sh"
             fi
             tar -czf "$out.tar.gz" "$out"
@@ -246,13 +246,13 @@ jobs:
           PLATFORM: ${{ matrix.name }}
           RUNNER_OS: ${{ runner.os }}
         run: |
-          cli="./oxidezap-$VERSION-$PLATFORM/oxidezap-cli"
+          cli="./rwhatsapp-$VERSION-$PLATFORM/rwhatsapp-cli"
           if [ "$RUNNER_OS" = "Windows" ]; then cli="$cli.exe"; fi
           "$cli" --help
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: oxidezap-${{ matrix.name }}
+          name: rwhatsapp-${{ matrix.name }}
           path: ${{ env.ASSET }}
           if-no-files-found: error
 
@@ -285,7 +285,7 @@ jobs:
           done
           test "${#modules[@]}" -gt 0
           mkdir -p dist/release
-          python3 - "dist/release/oxidezap-$VERSION-plugins.zip" "${modules[@]}" <<'PYTHON'
+          python3 - "dist/release/rwhatsapp-$VERSION-plugins.zip" "${modules[@]}" <<'PYTHON'
           import sys
           from pathlib import Path
           from zipfile import ZIP_DEFLATED, ZipFile
@@ -300,6 +300,6 @@ jobs:
           PYTHON
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: oxidezap-plugins
-          path: dist/release/oxidezap-${{ inputs.version }}-plugins.zip
+          name: rwhatsapp-plugins
+          path: dist/release/rwhatsapp-${{ inputs.version }}-plugins.zip
           if-no-files-found: error

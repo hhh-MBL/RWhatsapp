@@ -37,14 +37,14 @@ and retain the existing offline, self-read, self-echo, focus and duplicate guard
 ## Preserved Web evidence
 
 Inspected on 2026-10-29. WhatSpec commit
-[`eb16f595d455d8b0b3f7966a59444f4f9894c127`](https://github.com/oxidezap/whatspec/tree/eb16f595d455d8b0b3f7966a59444f4f9894c127)
+[`eb16f595d455d8b0b3f7966a59444f4f9894c127`](https://github.com/rwhatsapp/whatspec/tree/eb16f595d455d8b0b3f7966a59444f4f9894c127)
 has schema 4.4.0 and WhatsApp version `2.3000.1047483476`. This is a preserved
 snapshot, not a claim about the version currently served to every account.
 
 All 579 JS bundles were verified against that commit's manifest and lock,
 including the exact multiset of SHA-256/size pairs and set hash
 `05609307e68b0f6ccfd2a121a573049999e38b752cfe7155ebbe5c661805751b`.
-The [exact release asset](https://github.com/oxidezap/whatspec/releases/download/bundle-store/bundles-2.3000.1047483476-05609307e68b0f6ccfd2a121a573049999e38b752cfe7155ebbe5c661805751b.tar.xz)
+The [exact release asset](https://github.com/rwhatsapp/whatspec/releases/download/bundle-store/bundles-2.3000.1047483476-05609307e68b0f6ccfd2a121a573049999e38b752cfe7155ebbe5c661805751b.tar.xz)
 has SHA-256 `22243b9c2ff18a66cea8fd66551821fe0f9f09786d107e2be8284637db86c349`,
 matching GitHub's asset digest. Modules were extracted with Acorn without parser
 recovery or executing the bundle. Each module below has one definition in the

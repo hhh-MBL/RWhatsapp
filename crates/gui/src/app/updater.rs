@@ -4,9 +4,9 @@
 //! semantic versions against `CARGO_PKG_VERSION`, and on Windows downloads the
 //! release `.zip`, stages a tiny detached `.cmd` swapper, and relaunches the app.
 //!
-//! The target repository defaults to `alibaba158/oxidezap-whatsapp`, and can be
-//! overridden at build time via `OXIDEZAP_UPDATE_REPO` or at runtime by placing
-//! an `update-repo.txt` file containing `owner/repo` beside `oxidezap.exe`.
+//! The target repository defaults to `alibaba158/rwhatsapp-whatsapp`, and can be
+//! overridden at build time via `RWHATSAPP_UPDATE_REPO` or at runtime by placing
+//! an `update-repo.txt` file containing `owner/repo` beside `RWhatsapp.exe`.
 
 use serde::Deserialize;
 
@@ -93,24 +93,26 @@ pub fn is_newer_version(current: &str, candidate: &str) -> bool {
     }
 }
 
-/// Pick the best Windows installer (`.exe`) or archive (`.zip`) asset from a GitHub release.
+/// Pick the best Windows archive (`.zip`) or installer (`.exe`) asset from a GitHub release.
+/// Prefers plain `.zip` archives for in-app updates so Windows/AV never scans a
+/// newly downloaded self-extracting `.exe` dropper on every update.
 fn select_windows_asset_url(assets: &[GithubAsset]) -> Option<String> {
     assets
         .iter()
         .find(|a| {
             let n = a.name.to_ascii_lowercase();
-            n.ends_with(".exe") && (n.contains("setup") || n.contains("rwhatsapp"))
-        })
-        .or_else(|| {
-            assets.iter().find(|a| {
-                let n = a.name.to_ascii_lowercase();
-                n.ends_with(".zip") && (n.contains("windows") || n.contains("win"))
-            })
+            n.ends_with(".zip") && (n.contains("windows") || n.contains("win"))
         })
         .or_else(|| {
             assets
                 .iter()
                 .find(|a| a.name.to_ascii_lowercase().ends_with(".zip"))
+        })
+        .or_else(|| {
+            assets.iter().find(|a| {
+                let n = a.name.to_ascii_lowercase();
+                n.ends_with(".exe") && (n.contains("setup") || n.contains("rwhatsapp"))
+            })
         })
         .map(|a| a.browser_download_url.clone())
 }
@@ -168,8 +170,26 @@ pub fn check_latest_release(repo: &str) -> Result<Option<ReleaseInfo>, String> {
         return Ok(None);
     }
 
-    let download_url =
-        format!("https://github.com/{repo}/releases/download/{tag_name}/RWhatsapp-Setup.exe");
+    let zip_url =
+        format!("https://github.com/{repo}/releases/download/{tag_name}/RWhatsapp-windows.zip");
+    let zip_ok = std::process::Command::new("curl.exe")
+        .args([
+            "-sfI",
+            "--ssl-no-revoke",
+            "--max-time",
+            "5",
+            "-A",
+            "rwhatsapp-updater",
+            &zip_url,
+        ])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .is_ok_and(|o| o.status.success());
+    let download_url = if zip_ok {
+        zip_url
+    } else {
+        format!("https://github.com/{repo}/releases/download/{tag_name}/RWhatsapp-Setup.exe")
+    };
 
     Ok(Some(ReleaseInfo {
         version: tag_name,
@@ -183,7 +203,7 @@ pub fn check_latest_release(_repo: &str) -> Result<Option<ReleaseInfo>, String> 
 }
 
 /// Download the release zip, extract it, and spawn a detached `.cmd` script that
-/// waits for `oxidezap.exe` to exit, replaces the binaries, and relaunches the app.
+/// waits for `RWhatsapp.exe` to exit, replaces the binaries, and relaunches the app.
 #[cfg(target_os = "windows")]
 pub fn download_and_stage_update(
     download_url: &str,
@@ -200,19 +220,18 @@ pub fn download_and_stage_update(
         .parent()
         .ok_or_else(|| "cannot locate install directory".to_owned())?;
 
-    let stage_root = std::env::temp_dir().join("rwhatsapp-update");
+    let stage_root = std::env::var_os("LOCALAPPDATA")
+        .map(|d| std::path::PathBuf::from(d).join("RWhatsapp").join("updates"))
+        .unwrap_or_else(|| std::env::temp_dir().join("rwhatsapp-update"));
     let _ = std::fs::remove_dir_all(&stage_root);
     std::fs::create_dir_all(&stage_root)
         .map_err(|e| format!("cannot create staging directory: {e}"))?;
 
-    // Fast path: if the release asset is the standalone `RWhatsapp-Setup.exe` installer,
-    // download it with Windows built-in `curl.exe` (`--ssl-no-revoke` avoids Avast/AV
-    // revocation check failures and is much faster than PowerShell Invoke-WebRequest),
-    // then launch it in `--silent` mode to replace files and relaunch RWhatsapp.exe.
-    if download_url.to_ascii_lowercase().ends_with(".exe") {
+    // Helper: download with Windows built-in `curl.exe` (`--ssl-no-revoke` avoids Avast/AV
+    // revocation check failures and reports live progress percentages).
+    let curl_download = |url: &str, out_path: &std::path::Path| -> Result<(), String> {
         use std::io::Read as _;
         use std::sync::atomic::Ordering;
-        let setup_path = stage_root.join("RWhatsapp-Setup.exe");
         let mut child = std::process::Command::new("curl.exe")
             .args([
                 "-fL",
@@ -223,8 +242,8 @@ pub fn download_and_stage_update(
                 "-A",
                 "rwhatsapp-updater",
                 "-o",
-                &setup_path.to_string_lossy(),
-                download_url,
+                &out_path.to_string_lossy(),
+                url,
             ])
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped())
@@ -273,14 +292,21 @@ pub fn download_and_stage_update(
             return Err(brief.to_owned());
         }
         progress.store(100, Ordering::Relaxed);
-        let meta = std::fs::metadata(&setup_path)
-            .map_err(|e| format!("downloaded installer missing: {e}"))?;
+        let meta = std::fs::metadata(out_path)
+            .map_err(|e| format!("downloaded update file missing: {e}"))?;
         if meta.len() < 1_000_000 {
             return Err(format!(
-                "downloaded installer is too small ({} bytes)",
+                "downloaded update is too small ({} bytes)",
                 meta.len()
             ));
         }
+        Ok(())
+    };
+
+    // Fallback for older releases that only published `RWhatsapp-Setup.exe`.
+    if download_url.to_ascii_lowercase().ends_with(".exe") {
+        let setup_path = stage_root.join("RWhatsapp-Setup.exe");
+        curl_download(download_url, &setup_path)?;
         std::process::Command::new(&setup_path)
             .arg("--silent")
             .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS)
@@ -289,68 +315,81 @@ pub fn download_and_stage_update(
         return Ok(());
     }
 
-    let zip_path = stage_root.join("update.zip");
+    // Preferred path: download plain `RWhatsapp-windows.zip`, extract via built-in `tar.exe`,
+    // swap files in place by renaming running executables to `.old` (no self-extracting `.exe`,
+    // no `.cmd` script, no PowerShell), and relaunch the new `RWhatsapp.exe --after-update`.
+    let zip_path = stage_root.join("RWhatsapp-windows.zip");
     let extract_dir = stage_root.join("extracted");
+    std::fs::create_dir_all(&extract_dir)
+        .map_err(|e| format!("cannot create extract directory: {e}"))?;
 
-    let ps_url = download_url.replace('\'', "''");
-    let ps_zip = zip_path.to_string_lossy().replace('\'', "''");
-    let ps_ext = extract_dir.to_string_lossy().replace('\'', "''");
-    let download_script = format!(
-        "$ErrorActionPreference='Stop'; \
-         $ProgressPreference='SilentlyContinue'; \
-         [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; \
-         Invoke-WebRequest -UseBasicParsing -Headers @{{'User-Agent'='rwhatsapp-updater'}} -Uri '{ps_url}' -OutFile '{ps_zip}'; \
-         Expand-Archive -Force -Path '{ps_zip}' -DestinationPath '{ps_ext}'"
-    );
+    curl_download(download_url, &zip_path)?;
 
-    let output = std::process::Command::new("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &download_script])
+    let tar_status = std::process::Command::new("tar.exe")
+        .args([
+            "-xf",
+            &zip_path.to_string_lossy(),
+            "-C",
+            &extract_dir.to_string_lossy(),
+        ])
         .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(|e| format!("failed to download {version}: {e}"))?;
-
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        let brief = stderr.lines().next().unwrap_or("download failed").trim();
-        return Err(brief.to_owned());
+        .status()
+        .map_err(|e| format!("failed to extract update archive: {e}"))?;
+    if !tar_status.success() {
+        return Err("failed to extract update archive".to_owned());
     }
 
-    // Locate the folder containing the extracted `RWhatsapp.exe` (or legacy `oxidezap.exe`).
+    // Locate the folder containing the extracted `RWhatsapp.exe`.
     let payload_dir = find_payload_dir(&extract_dir)
         .ok_or_else(|| "downloaded archive does not contain RWhatsapp.exe".to_owned())?;
 
-    let pid = std::process::id();
-    let script_path = stage_root.join("apply-update.cmd");
-    let install_str = install_dir.to_string_lossy();
-    let payload_str = payload_dir.to_string_lossy();
-    let exe_str = exe_path.to_string_lossy();
+    let mut swapped: Vec<(std::path::PathBuf, std::path::PathBuf)> = Vec::new();
+    let entries = std::fs::read_dir(&payload_dir)
+        .map_err(|e| format!("cannot read extracted update folder: {e}"))?;
+    for entry in entries.flatten() {
+        let src = entry.path();
+        if !src.is_file() {
+            continue;
+        }
+        let Some(name) = src.file_name() else {
+            continue;
+        };
+        let dest = install_dir.join(name);
+        let backup = install_dir.join(format!("{}.old", name.to_string_lossy()));
+        let _ = std::fs::remove_file(&backup);
+        let had_existing = dest.exists();
+        if had_existing {
+            if let Err(e) = std::fs::rename(&dest, &backup) {
+                for (orig, old) in swapped.into_iter().rev() {
+                    let _ = std::fs::remove_file(&orig);
+                    let _ = std::fs::rename(&old, &orig);
+                }
+                return Err(format!("cannot replace {}: {e}", name.to_string_lossy()));
+            }
+        }
+        if let Err(e) = std::fs::copy(&src, &dest) {
+            if had_existing {
+                let _ = std::fs::rename(&backup, &dest);
+            }
+            for (orig, old) in swapped.into_iter().rev() {
+                let _ = std::fs::remove_file(&orig);
+                let _ = std::fs::rename(&old, &orig);
+            }
+            return Err(format!("cannot copy {}: {e}", name.to_string_lossy()));
+        }
+        if had_existing {
+            swapped.push((dest, backup));
+        }
+    }
 
-    let cmd_body = format!(
-        "@echo off\r\n\
-         setlocal\r\n\
-         :wait_loop\r\n\
-         tasklist /FI \"PID eq {pid}\" 2>NUL | find /I \"{pid}\" >NUL\r\n\
-         if not errorlevel 1 (\r\n\
-           timeout /t 1 /nobreak >NUL\r\n\
-           goto wait_loop\r\n\
-         )\r\n\
-         taskkill /IM RWhatsapp-daemon.exe /F >NUL 2>&1\r\n\
-         taskkill /IM oxidezapd.exe /F >NUL 2>&1\r\n\
-         timeout /t 1 /nobreak >NUL\r\n\
-         xcopy /E /Y /I \"{payload_str}\\*\" \"{install_str}\\\" >NUL\r\n\
-         start \"\" /D \"{install_str}\" \"{exe_str}\"\r\n\
-         rmdir /S /Q \"{stage}\" >NUL 2>&1\r\n",
-        stage = stage_root.to_string_lossy(),
-    );
+    let _ = std::fs::remove_dir_all(&stage_root);
 
-    std::fs::write(&script_path, cmd_body)
-        .map_err(|e| format!("cannot write update helper: {e}"))?;
-
-    std::process::Command::new("cmd.exe")
-        .args(["/C", &script_path.to_string_lossy()])
-        .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS)
+    std::process::Command::new(install_dir.join("RWhatsapp.exe"))
+        .arg("--after-update")
+        .current_dir(install_dir)
+        .creation_flags(DETACHED_PROCESS)
         .spawn()
-        .map_err(|e| format!("cannot launch update helper: {e}"))?;
+        .map_err(|e| format!("cannot relaunch updated RWhatsapp.exe: {e}"))?;
 
     Ok(())
 }
@@ -362,9 +401,7 @@ pub fn download_and_stage_update(_download_url: &str, _version: &str) -> Result<
 
 #[cfg(target_os = "windows")]
 fn find_payload_dir(root: &std::path::Path) -> Option<std::path::PathBuf> {
-    let has_app = |dir: &std::path::Path| {
-        dir.join("RWhatsapp.exe").is_file() || dir.join("oxidezap.exe").is_file()
-    };
+    let has_app = |dir: &std::path::Path| dir.join("RWhatsapp.exe").is_file();
     if has_app(root) {
         return Some(root.to_path_buf());
     }
@@ -400,11 +437,11 @@ mod tests {
     fn prefers_windows_zip_asset() {
         let assets = vec![
             GithubAsset {
-                name: "oxidezap-linux-x86_64.tar.gz".into(),
+                name: "rwhatsapp-linux-x86_64.tar.gz".into(),
                 browser_download_url: "https://example.com/linux.tar.gz".into(),
             },
             GithubAsset {
-                name: "oxidezap-windows-x86_64.zip".into(),
+                name: "rwhatsapp-windows-x86_64.zip".into(),
                 browser_download_url: "https://example.com/win.zip".into(),
             },
         ];

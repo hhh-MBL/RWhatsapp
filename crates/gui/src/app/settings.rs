@@ -7,7 +7,7 @@
 
 use gpui::{App, Context, WeakEntity, Window};
 
-use oxidezap_core::LogLevel;
+use rwhatsapp_core::LogLevel;
 
 use crate::app::WhatsAppApp;
 use crate::app::notices::Tone;
@@ -162,7 +162,7 @@ pub(super) struct Settings {
     /// epoch no longer matches is dropped rather than displayed.
     account_epoch: usize,
     pub(super) devices: super::call_devices::DeviceUi,
-    pub(super) call_devices: oxidezap_core::CallDevicePreferences,
+    pub(super) call_devices: rwhatsapp_core::CallDevicePreferences,
 }
 
 impl Settings {
@@ -171,8 +171,8 @@ impl Settings {
             open: None,
             storage: None,
             log_level_asked: (crate::platform::log_store::is_ours()
-                && oxidezap_logging::forced().is_none())
-            .then(oxidezap_logging::stored)
+                && rwhatsapp_logging::forced().is_none())
+            .then(rwhatsapp_logging::stored)
             .flatten(),
             account_epoch: 0,
             call_devices: Default::default(),
@@ -609,7 +609,7 @@ impl WhatsAppApp {
             .and_then(|m| m.media.clone());
         if let Some(media) = media {
             match media.media_type {
-                oxidezap_core::MediaType::Image => {
+                rwhatsapp_core::MediaType::Image => {
                     if media.data.is_empty() || media.data_is_preview {
                         if let Some(dl) = media.downloadable {
                             self.download_image(chat_jid, message_id, dl, cx);
@@ -618,10 +618,10 @@ impl WhatsAppApp {
                         self.open_media_viewer(&message_id, window, cx);
                     }
                 }
-                oxidezap_core::MediaType::Video => {
+                rwhatsapp_core::MediaType::Video => {
                     self.open_media_viewer(&message_id, window, cx);
                 }
-                oxidezap_core::MediaType::Audio => {
+                rwhatsapp_core::MediaType::Audio => {
                     if let Some(dl) = media.downloadable {
                         self.toggle_audio_lazy(message_id, dl, cx);
                     } else if !media.data.is_empty() {
@@ -665,7 +665,7 @@ impl WhatsAppApp {
     pub fn set_log_level(&mut self, level: LogLevel, cx: &mut Context<Self>) {
         // This process, first and synchronously: it is one atomic store and
         // the point of the control.
-        oxidezap_logging::apply(level);
+        rwhatsapp_logging::apply(level);
         // Remembered as the window's own ask, so a reconnection can say it
         // again. Not to have the window impose its level on every daemon it
         // reaches — a fresh window at `info` must not quiet a daemon somebody
@@ -743,7 +743,7 @@ impl WhatsAppApp {
     }
 
     /// Preferences saved for calls on this machine.
-    pub fn call_device_preferences(&self, cx: &App) -> oxidezap_core::CallDevicePreferences {
+    pub fn call_device_preferences(&self, cx: &App) -> rwhatsapp_core::CallDevicePreferences {
         self.settings.read(cx).call_devices.clone()
     }
 
@@ -933,5 +933,28 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), SettingsSection::ALL.len());
+    }
+
+    #[test]
+    fn notification_mute_round_trips_and_expires() {
+        use crate::app::NotificationMute;
+
+        assert_eq!(NotificationMute::parse("off"), NotificationMute::Off);
+        assert_eq!(NotificationMute::parse(""), NotificationMute::Off);
+        assert_eq!(
+            NotificationMute::parse("forever"),
+            NotificationMute::Forever
+        );
+        assert!(NotificationMute::Forever.is_active_at(i64::MAX / 2));
+
+        let until = 1_800_000_000_000_i64;
+        let encoded = NotificationMute::Until(until).encode();
+        let parsed = NotificationMute::parse(&encoded);
+        assert_eq!(parsed, NotificationMute::Until(until));
+        assert!(parsed.is_active_at(until - 1));
+        assert!(!parsed.is_active_at(until));
+        assert_eq!(parsed.normalized_at(until), NotificationMute::Off);
+        assert_eq!(NotificationMute::Forever.encode(), "forever");
+        assert_eq!(NotificationMute::Off.encode(), "off");
     }
 }

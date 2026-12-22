@@ -33,7 +33,7 @@
 //! see `on_demand`. Shaping stays in cosmic-text.
 //!
 //! Emoji artwork is supplied by the application on both targets. The pinned
-//! Noto PNGs are packaged as `OxideZap Emoji`, using sbix so Swash, CoreText
+//! Noto PNGs are packaged as `RWhatsapp Emoji`, using sbix so Swash, CoreText
 //! and DirectWrite can consume the same artwork. See the font's README and
 //! regeneration script. The distinct family avoids installed-font collisions.
 //! Message emoji runs select it explicitly; picker and composer controls
@@ -137,7 +137,7 @@ pub(crate) fn emoji_bytes() -> Option<&'static [u8]> {
 /// would be fetched from that domain's root. `web/index.html` is what copies
 /// the file in under this name.
 #[cfg(any(target_family = "wasm", test))]
-const EMOJI: &str = "OxideZapEmoji.ttf";
+const EMOJI: &str = "RWhatsappEmoji.ttf";
 
 #[cfg(not(target_family = "wasm"))]
 mod imp {
@@ -145,7 +145,7 @@ mod imp {
     const EMOJI_FACE: &[u8] = include_bytes!("../../assets/fonts/whatsapp-color-emoji.ttf");
     #[cfg(not(target_os = "windows"))]
     const EMOJI_FACE: &[u8] =
-        include_bytes!("../../assets/fonts/noto-color-emoji/OxideZapEmoji.ttf");
+        include_bytes!("../../assets/fonts/noto-color-emoji/RWhatsappEmoji.ttf");
 
     pub(super) fn emoji_bytes() -> Option<&'static [u8]> {
         Some(EMOJI_FACE)
@@ -215,9 +215,9 @@ mod imp {
     /// Fetch the emoji face, then start the window whether it arrived or not.
     pub(super) fn with_downloaded_fonts(start: impl FnOnce() + 'static) {
         wasm_bindgen_futures::spawn_local(async move {
-            // `oxidezap_platform` rather than a timer of this module's own:
+            // `rwhatsapp_platform` rather than a timer of this module's own:
             // a wait is armed in one place, which /clippy.toml enforces.
-            match oxidezap_platform::with_timeout(emoji(), DEADLINE).await {
+            match rwhatsapp_platform::with_timeout(emoji(), DEADLINE).await {
                 Some(Ok(face)) => {
                     // The only writer, and it runs before the window opens,
                     // so a refusal is impossible rather than tolerated.
@@ -311,7 +311,7 @@ mod tests {
     /// is made from is what keeps the tested face and the served one the
     /// same file.
     const EMOJI_FACE: &[u8] =
-        include_bytes!("../../assets/fonts/noto-color-emoji/OxideZapEmoji.ttf");
+        include_bytes!("../../assets/fonts/noto-color-emoji/RWhatsappEmoji.ttf");
 
     const ARABIC_FACE: &[u8] = include_bytes!(
         "../../assets/fonts/noto-sans-arabic/NotoSansArabic-Regular.ceea25b464a656dc.ttf"
@@ -562,7 +562,7 @@ mod tests {
             }
             assert!(color_pixels > 20, "{text} rendered without color artwork");
         }
-        if let Some(path) = std::env::var_os("OXIDEZAP_EMOJI_PREVIEW") {
+        if let Some(path) = std::env::var_os("RWHATSAPP_EMOJI_PREVIEW") {
             preview.save(path).unwrap();
         }
     }

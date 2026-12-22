@@ -1,13 +1,13 @@
 use std::collections::VecDeque;
 
-use oxidezap_core::{AccountId, CallDevicePreferences, CallState, IncomingCall};
+use rwhatsapp_core::{AccountId, CallDevicePreferences, CallState, IncomingCall};
 
 pub(super) async fn current_ringtone_preferences(
     request: impl FnOnce() -> tokio::sync::oneshot::Receiver<
-        Result<oxidezap_ipc::CallDeviceReply, String>,
+        Result<rwhatsapp_ipc::CallDeviceReply, String>,
     >,
 ) -> Result<CallDevicePreferences, String> {
-    use oxidezap_ipc::CallDeviceReply;
+    use rwhatsapp_ipc::CallDeviceReply;
     match crate::platform::with_timeout(request(), std::time::Duration::from_secs(15)).await {
         Some(Ok(Ok(CallDeviceReply::Preferences { preferences }))) => Ok(preferences),
         Some(Ok(Ok(_))) => Err("the daemon returned a different device reply".into()),
@@ -30,7 +30,7 @@ impl AlertKey {
             hash ^= u64::from(*byte);
             hash = hash.wrapping_mul(1_099_511_628_211);
         }
-        format!("oxidezap-call-{}-{hash:016x}", self.account)
+        format!("rwhatsapp-call-{}-{hash:016x}", self.account)
     }
 }
 
@@ -85,11 +85,11 @@ impl CallAlerts {
 #[cfg(test)]
 mod call_alert_tests {
     use super::*;
-    use oxidezap_core::OutgoingCall;
+    use rwhatsapp_core::OutgoingCall;
 
     #[test]
     fn call_alert_reads_new_daemon_preferences_for_each_owner() {
-        use oxidezap_core::{CallDevicePreferences, Ringtone};
+        use rwhatsapp_core::{CallDevicePreferences, Ringtone};
         use std::cell::{Cell, RefCell};
         let cached = CallDevicePreferences {
             ringtone: Ringtone::Classic,
@@ -105,7 +105,7 @@ mod call_alert_tests {
         let request = || {
             requests.set(requests.get() + 1);
             let (tx, rx) = tokio::sync::oneshot::channel();
-            tx.send(Ok(oxidezap_ipc::CallDeviceReply::Preferences {
+            tx.send(Ok(rwhatsapp_ipc::CallDeviceReply::Preferences {
                 preferences: stored.borrow().clone(),
             }))
             .unwrap();
@@ -137,7 +137,7 @@ mod call_alert_tests {
             caller_jid: "999000@s.whatsapp.net".into(),
             is_video: true,
             is_offline: false,
-            received_at: oxidezap_core::time::now_utc(),
+            received_at: rwhatsapp_core::time::now_utc(),
         }
     }
 

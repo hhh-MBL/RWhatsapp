@@ -1,10 +1,10 @@
 # .deb and .rpm packages (nfpm: https://nfpm.goreleaser.com). Run by package.sh, which stages
 # the file tree, substitutes its path for ${STAGE} and the binaries' glibc floor for ${GLIBC_MIN}
 # (nfpm doesn't expand env vars in `src` or `depends`) and exports VERSION, NFPM_ARCH and
-# OXIDEZAP_MAINTAINER.
+# RWHATSAPP_MAINTAINER.
 #
 #   packaging/linux/package.sh --formats "deb rpm"
-name: oxidezap
+name: rwhatsapp
 arch: ${NFPM_ARCH}
 platform: linux
 version: ${VERSION}
@@ -14,13 +14,13 @@ version_schema: semver
 release: 1
 section: net
 priority: optional
-maintainer: ${OXIDEZAP_MAINTAINER}
-homepage: https://github.com/oxidezap/client
+maintainer: ${RWHATSAPP_MAINTAINER}
+homepage: https://github.com/rwhatsapp/client
 license: MIT
 description: |-
   Unofficial WhatsApp client.
-  A background process (oxidezapd) holds the WhatsApp session and shows a tray
-  icon; the window (oxidezap) and the command-line client (oxidezap-cli) are
+  A background process (rwhatsapp-daemon) holds the WhatsApp session and shows a tray
+  icon; the window (rwhatsapp) and the command-line client (rwhatsapp-cli) are
   front ends onto it. Not affiliated with WhatsApp or Meta.
 
 # Linked directly (ELF NEEDED): glibc, libstdc++, libgcc_s, ALSA, xcb, xkbcommon and
@@ -69,22 +69,22 @@ overrides:
 # The three binaries stay in one directory: the window and the CLI start the daemon beside
 # themselves, and the daemon's tray starts the window beside itself.
 contents:
-  - src: ${STAGE}/usr/bin/oxidezap
-    dst: /usr/bin/oxidezap
+  - src: ${STAGE}/usr/bin/rwhatsapp
+    dst: /usr/bin/rwhatsapp
     file_info: { mode: 0755 }
-  - src: ${STAGE}/usr/bin/oxidezapd
-    dst: /usr/bin/oxidezapd
+  - src: ${STAGE}/usr/bin/rwhatsapp-daemon
+    dst: /usr/bin/rwhatsapp-daemon
     file_info: { mode: 0755 }
-  - src: ${STAGE}/usr/bin/oxidezap-cli
-    dst: /usr/bin/oxidezap-cli
+  - src: ${STAGE}/usr/bin/rwhatsapp-cli
+    dst: /usr/bin/rwhatsapp-cli
     file_info: { mode: 0755 }
   - src: ${STAGE}/usr/share/
     dst: /usr/share/
     type: tree
   # Debian's zsh reads vendor-completions, not /usr/share/zsh/site-functions as Fedora's and
   # openSUSE's do (its debian/rules sets --enable-additional-fpath).
-  - src: /usr/share/zsh/site-functions/_oxidezap-cli
-    dst: /usr/share/zsh/vendor-completions/_oxidezap-cli
+  - src: /usr/share/zsh/site-functions/_rwhatsapp-cli
+    dst: /usr/share/zsh/vendor-completions/_rwhatsapp-cli
     type: symlink
     packager: deb
 

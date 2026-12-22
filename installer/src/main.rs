@@ -269,6 +269,11 @@ fn create_shortcuts(
         let _ = create_lnk(&desktop.join(format!("{APP_NAME}.lnk")), app_exe, "", working_dir);
     }
     if let Some(programs) = known_folder(&FOLDERID_Programs) {
+        // Remove legacy top-level Start Menu shortcut that pointed to a missing RWhatsapp.ico.
+        let legacy_lnk = programs.join(format!("{APP_NAME}.lnk"));
+        if legacy_lnk.is_file() {
+            let _ = std::fs::remove_file(&legacy_lnk);
+        }
         let start_dir = programs.join(APP_NAME);
         if std::fs::create_dir_all(&start_dir).is_ok() {
             let _ = create_lnk(
@@ -303,6 +308,7 @@ fn create_lnk(lnk_path: &Path, target: &Path, args: &str, work_dir: &Path) -> Re
         }
         link.SetWorkingDirectory(&HSTRING::from(work_dir.as_os_str()))
             .map_err(|e| format!("SetWorkingDirectory failed: {e}"))?;
+        let _ = link.SetIconLocation(&HSTRING::from(target.as_os_str()), 0);
         let persist: IPersistFile = link
             .cast()
             .map_err(|e| format!("IPersistFile cast failed: {e}"))?;
@@ -328,8 +334,6 @@ fn stop_running_processes() {
     let targets = [
         "rwhatsapp.exe",
         "rwhatsapp-daemon.exe",
-        "oxidezap.exe",
-        "oxidezapd.exe",
     ];
     let mut terminated_any = false;
     unsafe {

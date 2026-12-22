@@ -1,10 +1,10 @@
 //! The Settings device controls and a preview that never enters call state.
 use super::WhatsAppApp;
 use gpui::{App, AppContext as _, Context, RenderImage};
-use oxidezap_core::{
+use rwhatsapp_core::{
     CallDeviceInventory, CallDevicePreferences, CameraMode, CameraPreviewId, PreviewAdmission,
 };
-use oxidezap_ipc::{CallDeviceAction as Action, CallDeviceReply as Reply};
+use rwhatsapp_ipc::{CallDeviceAction as Action, CallDeviceReply as Reply};
 use std::sync::Arc;
 use std::time::Duration;
 

@@ -87,7 +87,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use log::{debug, error, info, warn};
-use oxidezap_chat_store::ChatStore;
+use rwhatsapp_chat_store::ChatStore;
 use portable_atomic::{AtomicU64, Ordering};
 use tokio::sync::{Mutex, mpsc};
 use whatsapp_rust::PresencePolicy;
@@ -110,7 +110,7 @@ use whatsapp_rust::waproto::whatsapp as wa;
 use whatsapp_rust_sqlite_storage::SqliteStore;
 
 use crate::exec::{Executor, Task};
-use oxidezap_core::{
+use rwhatsapp_core::{
     AccountId, Availability, CallVideoFrame, ChatMessage, ComposingKind, DownloadableMedia,
     IncomingCall, MessageStatus, SystemNotice, UiEvent, VideoStream, fallback_chat_name,
 };
@@ -611,7 +611,7 @@ struct PendingResolve {
     /// Forget what earlier passes resolved before the next pass.
     reset: bool,
     /// Demands requested by the viewport, header, or overscan.
-    demands: HashMap<String, oxidezap_core::AvatarDemand>,
+    demands: HashMap<String, rwhatsapp_core::AvatarDemand>,
     /// JIDs whose avatar bytes landed in the local cache.
     ready: Vec<String>,
     /// JIDs whose avatar download failed.
@@ -665,7 +665,7 @@ impl AvatarResolveSignal {
 
     /// Ask about these chats specifically.
     pub(super) fn request_named(&self, jids: impl IntoIterator<Item = String>) {
-        self.ensure(jids.into_iter().map(|jid| oxidezap_core::AvatarDemand {
+        self.ensure(jids.into_iter().map(|jid| rwhatsapp_core::AvatarDemand {
             jid,
             known_picture_id: None,
             cache_key: None,
@@ -675,7 +675,7 @@ impl AvatarResolveSignal {
     }
 
     /// Queue avatar demands from viewport or header.
-    pub(super) fn ensure(&self, items: impl IntoIterator<Item = oxidezap_core::AvatarDemand>) {
+    pub(super) fn ensure(&self, items: impl IntoIterator<Item = rwhatsapp_core::AvatarDemand>) {
         self.set(|pending| {
             for item in items {
                 pending
@@ -763,7 +763,7 @@ pub(super) struct ResolveRequest {
     /// Forget what earlier passes resolved first.
     pub(super) reset: bool,
     /// Demands requested by viewport or explicit requests.
-    pub(super) demands: Vec<oxidezap_core::AvatarDemand>,
+    pub(super) demands: Vec<rwhatsapp_core::AvatarDemand>,
     /// JIDs whose avatars have landed in cache.
     pub(super) ready: Vec<String>,
     /// JIDs whose avatar download failed.
@@ -849,8 +849,8 @@ fn live_content_fallback(message: &wa::Message, has_media: bool) -> String {
         return String::new();
     }
 
-    oxidezap_chat_store::sticker_pack_text(message).unwrap_or_else(|| {
-        oxidezap_chat_store::message_fallback(&oxidezap_chat_store::MessageKind::of(message))
+    rwhatsapp_chat_store::sticker_pack_text(message).unwrap_or_else(|| {
+        rwhatsapp_chat_store::message_fallback(&rwhatsapp_chat_store::MessageKind::of(message))
             .to_owned()
     })
 }
@@ -1098,7 +1098,7 @@ impl WhatsAppClient {
         let account_id = self.account_id;
         let stores = Arc::clone(&self.stores);
 
-        let started = self.exec.start("oxidezap-session", async move {
+        let started = self.exec.start("rwhatsapp-session", async move {
             Self::run_client(
                 account_id,
                 ui_tx,
@@ -2099,7 +2099,7 @@ impl WhatsAppClient {
                             state.as_ref().map(|state| {
                                 state.covers(
                                     &inbound.info.id,
-                                    oxidezap_core::time::from_sdk(inbound.info.timestamp),
+                                    rwhatsapp_core::time::from_sdk(inbound.info.timestamp),
                                 )
                             })
                         });
@@ -2235,7 +2235,7 @@ impl WhatsAppClient {
                     PresenceStatus::Available => Availability::Online,
                     PresenceStatus::Unavailable => {
                         update.last_seen.map_or(Availability::Unknown, |ts| {
-                            Availability::LastSeen(oxidezap_core::time::from_sdk(ts))
+                            Availability::LastSeen(rwhatsapp_core::time::from_sdk(ts))
                         })
                     }
                     _ => Availability::Unknown,
@@ -2258,7 +2258,7 @@ impl WhatsAppClient {
             // would notice become a row; the rest is bookkeeping, and a line
             // for each would bury the conversation.
             Event::GroupUpdate(update) => {
-                if let Some(mut event) = oxidezap_core::GroupMembership::from_update(update) {
+                if let Some(mut event) = rwhatsapp_core::GroupMembership::from_update(update) {
                     // Identified notices come from the committed store, including
                     // their first live projection. Anonymous notices have no safe
                     // deduplication key and remain transient.
@@ -2273,7 +2273,7 @@ impl WhatsAppClient {
                                 update.timestamp.as_millis(),
                                 update.action_index
                             ),
-                            at: oxidezap_core::time::from_sdk(update.timestamp),
+                            at: rwhatsapp_core::time::from_sdk(update.timestamp),
                             notice: SystemNotice::GroupMembership(Box::new(event)),
                         });
                     }
@@ -2284,7 +2284,7 @@ impl WhatsAppClient {
                 // stanza alone gave one person two names on one conversation:
                 // the push name here, the address-book name everywhere else.
                 let mut named = crate::group_notice::ResolvedNames::new();
-                if let Some(mut actor) = oxidezap_core::NoticeParticipant::actor_of(update) {
+                if let Some(mut actor) = rwhatsapp_core::NoticeParticipant::actor_of(update) {
                     if let Some(store) = names.chat_store() {
                         membership::resolve_person(
                             &client,
@@ -2348,7 +2348,7 @@ impl WhatsAppClient {
                                 .unwrap_or_else(|| update.timestamp.as_millis().to_string()),
                             update.action_index
                         ),
-                        at: oxidezap_core::time::from_sdk(update.timestamp),
+                        at: rwhatsapp_core::time::from_sdk(update.timestamp),
                         notice: SystemNotice::GroupChanged(text),
                     });
                 }
@@ -2386,7 +2386,7 @@ impl WhatsAppClient {
         }
         // Use the shared store normalization for both ordinary envelopes and
         // the nested wrappers it peels, so live and hydrated paths agree.
-        let base_msg = oxidezap_chat_store::normalized_message(msg);
+        let base_msg = rwhatsapp_chat_store::normalized_message(msg);
 
         // Check if this is a pin-in-chat message (live pin/unpin from phone or group members).
         if let Some(pin) = base_msg.pin_in_chat_message.as_option() {
@@ -2453,7 +2453,7 @@ impl WhatsAppClient {
                 && let Some(store) = names.chat_store()
                 && let Ok(Some(row)) = store.message(chat, id).await
                 && let Some(proto) = row.message.as_deref()
-                && let Some(poll) = convert::poll_of(oxidezap_chat_store::normalized_message(proto))
+                && let Some(poll) = convert::poll_of(rwhatsapp_chat_store::normalized_message(proto))
             {
                 let creator = if row.from_me && (!chat.is_group() || row.sender_jid.user.is_empty())
                 {
@@ -2466,7 +2466,7 @@ impl WhatsAppClient {
                     Some(row.sender_jid.clone())
                 };
                 let Some(creator) = creator else { return };
-                let secret = match oxidezap_chat_store::normalized_message(proto)
+                let secret = match rwhatsapp_chat_store::normalized_message(proto)
                     .message_context_info
                     .as_option()
                     .and_then(|ctx| ctx.message_secret.clone())
@@ -2596,7 +2596,7 @@ impl WhatsAppClient {
         // is a `[Media]` bubble with an unread badge, and the store writes no
         // row for it, so it vanishes at the next hydration having already
         // raised a count nothing sent a receipt for.
-        if oxidezap_chat_store::is_control_only(msg) || base_msg.message_history_notice.is_set() {
+        if rwhatsapp_chat_store::is_control_only(msg) || base_msg.message_history_notice.is_set() {
             return;
         }
 
@@ -2608,16 +2608,16 @@ impl WhatsAppClient {
         // `[Media]` bubble until the next reload rehydrates it from the
         // store. Same extraction the stored path uses, so the two agree.
         let poll = poll_of(base_msg);
-        let mut business = oxidezap_chat_store::business_content(base_msg);
+        let mut business = rwhatsapp_chat_store::business_content(base_msg);
 
         // Extract text content
         let content = business
             .as_ref()
             .map(|b| b.body.clone())
-            .or_else(|| oxidezap_chat_store::sticker_pack_text(base_msg))
+            .or_else(|| rwhatsapp_chat_store::sticker_pack_text(base_msg))
             .or_else(|| base_msg.text_content().map(str::to_owned))
             .or_else(|| base_msg.get_caption().map(|s| s.to_string()))
-            .or_else(|| oxidezap_chat_store::shared_contacts_text(base_msg))
+            .or_else(|| rwhatsapp_chat_store::shared_contacts_text(base_msg))
             .or_else(|| poll.as_ref().map(|poll| poll.question.clone()))
             .unwrap_or_else(|| live_content_fallback(base_msg, media_result.is_some()));
 
@@ -2650,15 +2650,15 @@ impl WhatsAppClient {
 
         let mut chat_message = ChatMessage {
             id: if info.source.chat.is_status_broadcast() {
-                oxidezap_core::StatusPostKey::broadcast_feed_id(info.id.to_string())
+                rwhatsapp_core::StatusPostKey::broadcast_feed_id(info.id.to_string())
             } else {
                 info.id.to_string()
             },
             sender: info.source.sender.to_string(),
             sender_name: None, // Will be set in handle_message_received for groups
             content,
-            is_text: oxidezap_chat_store::message_kind(base_msg) == "text",
-            timestamp: oxidezap_core::time::from_sdk(info.timestamp),
+            is_text: rwhatsapp_chat_store::message_kind(base_msg) == "text",
+            timestamp: rwhatsapp_core::time::from_sdk(info.timestamp),
             is_from_me: info.source.is_from_me,
             is_read: false,
             media: None,
@@ -2678,7 +2678,7 @@ impl WhatsAppClient {
             business,
             link_preview: convert::link_preview_of(base_msg),
             card: convert::card_of(
-                &oxidezap_chat_store::MessageKind::of(base_msg),
+                &rwhatsapp_chat_store::MessageKind::of(base_msg),
                 Some(base_msg),
             ),
         };
@@ -2841,7 +2841,7 @@ impl WhatsAppClient {
                     .message_is_read(
                         &info.source.chat,
                         &info.id,
-                        oxidezap_core::time::from_sdk(info.timestamp),
+                        rwhatsapp_core::time::from_sdk(info.timestamp),
                     )
                     .await
                 {
@@ -2916,7 +2916,7 @@ impl WhatsAppClient {
         jid_str: &str,
         content: &str,
         local_id: String,
-        quoted: Option<oxidezap_core::QuotedMessage>,
+        quoted: Option<rwhatsapp_core::QuotedMessage>,
     ) -> Task<()> {
         let session = self.session.clone();
         let ui_sender = self.ui_sender.clone();
@@ -3075,7 +3075,7 @@ impl WhatsAppClient {
         duration_secs: u32,
         waveform: Vec<u8>,
         local_id: String,
-        quoted: Option<oxidezap_core::QuotedMessage>,
+        quoted: Option<rwhatsapp_core::QuotedMessage>,
     ) -> Task<()> {
         let session = self.session.clone();
         let ui_sender = self.ui_sender.clone();
@@ -3211,7 +3211,7 @@ impl WhatsAppClient {
         jid_str: &str,
         file: OutgoingFile,
         local_id: String,
-        quoted: Option<oxidezap_core::QuotedMessage>,
+        quoted: Option<rwhatsapp_core::QuotedMessage>,
     ) -> Task<()> {
         let session = self.session.clone();
         let ui_sender = self.ui_sender.clone();
@@ -3498,7 +3498,7 @@ impl WhatsAppClient {
     }
 
     /// Ensure profile pictures for avatar demands.
-    pub fn ensure_avatars(&self, items: Vec<oxidezap_core::AvatarDemand>) {
+    pub fn ensure_avatars(&self, items: Vec<rwhatsapp_core::AvatarDemand>) {
         self.resolve_avatars.ensure(items);
     }
 
@@ -3539,7 +3539,7 @@ impl WhatsAppClient {
                 return false;
             };
             let store = &live.chat_store;
-            let Ok(broadcast) = oxidezap_core::STATUS_BROADCAST_JID.parse::<Jid>() else {
+            let Ok(broadcast) = rwhatsapp_core::STATUS_BROADCAST_JID.parse::<Jid>() else {
                 warn!("the status broadcast address does not parse");
                 return false;
             };
@@ -3646,13 +3646,13 @@ fn record_outgoing(
     resolve_chat_names: &chat_names::ChatNameResolveSignal,
 ) -> Result<(), String> {
     store
-        .record_outgoing(jid, message_id, message, oxidezap_core::time::now_utc())
+        .record_outgoing(jid, message_id, message, rwhatsapp_core::time::now_utc())
         .map_err(|error| {
             // ChatStoreError's outer Display only says "storage error". Preserve
             // the admission reason so the caller can distinguish a full queue
             // from a stopped writer.
             let reason = match error {
-                oxidezap_chat_store::ChatStoreError::Store(source) => source.to_string(),
+                rwhatsapp_chat_store::ChatStoreError::Store(source) => source.to_string(),
                 error => error.to_string(),
             };
             format!("message was not sent: {reason}")

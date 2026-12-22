@@ -12,8 +12,8 @@ use super::paging::{
 };
 use super::{ChatStore, Client, NameBook, SqliteStore, WhatsAppClient};
 use crate::StoreRegistry;
-use oxidezap_chat_store::{ChatEntry, StoreChange};
-use oxidezap_core::{Chat, ChatMessage, MessageStatus, fallback_chat_name};
+use rwhatsapp_chat_store::{ChatEntry, StoreChange};
+use rwhatsapp_core::{Chat, ChatMessage, MessageStatus, fallback_chat_name};
 use std::sync::Arc;
 use whatsapp_rust::PresencePolicy;
 use whatsapp_rust::protobuf::MessageField;
@@ -24,8 +24,8 @@ use whatsapp_rust::waproto::whatsapp as wa;
 
 #[test]
 fn a_status_reply_preserves_the_broadcast_source_in_its_quote() {
-    let quote = oxidezap_core::QuotedMessage {
-        remote_jid: Some(oxidezap_core::STATUS_BROADCAST_JID.to_owned()),
+    let quote = rwhatsapp_core::QuotedMessage {
+        remote_jid: Some(rwhatsapp_core::STATUS_BROADCAST_JID.to_owned()),
         message_id: "status-id".to_owned(),
         sender: TEST_PEER.to_owned(),
         sender_name: String::new(),
@@ -180,7 +180,7 @@ async fn a_sent_delete_succeeds_when_the_local_writer_has_stopped() {
 
     let result = super::mutations::delete_and_record(
         async { Ok::<_, String>(()) },
-        || chat_store.record_revoke(&chat, "SENT-DELETE", oxidezap_core::time::now_utc()),
+        || chat_store.record_revoke(&chat, "SENT-DELETE", rwhatsapp_core::time::now_utc()),
         async { panic!("an unqueued delete must not await a flush") },
     )
     .await;
@@ -201,7 +201,7 @@ async fn a_sent_delete_succeeds_when_the_local_batch_fails() {
         },
         async {
             assert!(recorded.get(), "flush must follow the queued local update");
-            Err(oxidezap_chat_store::ChatStoreError::WriteBatchFailed(
+            Err(rwhatsapp_chat_store::ChatStoreError::WriteBatchFailed(
                 "synthetic rollback".to_string(),
             ))
         },
@@ -293,7 +293,7 @@ fn book_with(store: &Arc<ChatStore>) -> NameBook {
 
 #[tokio::test]
 async fn persistent_companion_uses_manual_presence() {
-    let store = SqliteStore::open("file:oxidezap-presence-policy?mode=memory&cache=shared")
+    let store = SqliteStore::open("file:rwhatsapp-presence-policy?mode=memory&cache=shared")
         .await
         .expect("in-memory store");
     let bot = super::persistent_companion(whatsapp_rust::bot::Bot::builder())
@@ -452,10 +452,10 @@ async fn a_server_ack_publishes_a_live_sent_receipt() {
 
     assert_eq!(
         ui_rx.try_recv(),
-        Ok(oxidezap_core::UiEvent::ReceiptReceived {
+        Ok(rwhatsapp_core::UiEvent::ReceiptReceived {
             chat_jid: TEST_PEER.to_string(),
             message_ids: vec!["ACKED-1".to_string()],
-            receipt_type: oxidezap_core::ReceiptType::Sent,
+            receipt_type: rwhatsapp_core::ReceiptType::Sent,
         })
     );
 }
@@ -917,7 +917,7 @@ async fn a_live_quote_names_the_mentioned_contact() {
     )
     .await;
     match ui_rx.try_recv() {
-        Ok(oxidezap_core::UiEvent::MessageReceived { message, .. }) => {
+        Ok(rwhatsapp_core::UiEvent::MessageReceived { message, .. }) => {
             assert_eq!(message.content, "olha isso");
             assert_eq!(
                 message
@@ -971,7 +971,7 @@ async fn a_live_self_mention_uses_the_sender_push_name() {
     )
     .await;
     match ui_rx.try_recv() {
-        Ok(oxidezap_core::UiEvent::MessageReceived {
+        Ok(rwhatsapp_core::UiEvent::MessageReceived {
             message,
             sender_name,
             ..
@@ -1020,7 +1020,7 @@ async fn status_envelopes_never_emit_live_conversation_bubbles() {
         )
         .await;
         assert!(
-            matches!(ui_rx.try_recv(), Ok(oxidezap_core::UiEvent::MessageReceived { chat_jid, .. }) if chat_jid == source)
+            matches!(ui_rx.try_recv(), Ok(rwhatsapp_core::UiEvent::MessageReceived { chat_jid, .. }) if chat_jid == source)
         );
     }
 }
@@ -1064,7 +1064,7 @@ async fn live_message_carries_store_notification_decision() {
     .await;
     assert!(matches!(
         ui_rx.try_recv(),
-        Ok(oxidezap_core::UiEvent::MessageReceived {
+        Ok(rwhatsapp_core::UiEvent::MessageReceived {
             notification_allowed: true,
             notification_title: Some(title),
             ..
@@ -1105,7 +1105,7 @@ async fn live_message_carries_store_notification_decision() {
     .await;
     assert!(matches!(
         ui_rx.try_recv(),
-        Ok(oxidezap_core::UiEvent::MessageReceived {
+        Ok(rwhatsapp_core::UiEvent::MessageReceived {
             notification_allowed: false,
             ..
         })
@@ -1146,7 +1146,7 @@ async fn live_message_carries_store_notification_decision() {
     .await;
     assert!(matches!(
         ui_rx.try_recv(),
-        Ok(oxidezap_core::UiEvent::MessageReceived {
+        Ok(rwhatsapp_core::UiEvent::MessageReceived {
             notification_allowed: false,
             ..
         })
@@ -1250,7 +1250,7 @@ async fn direct_group_mention_respects_mute_and_archive() {
     .await;
     assert!(matches!(
         ui_rx.try_recv(),
-        Ok(oxidezap_core::UiEvent::MessageReceived {
+        Ok(rwhatsapp_core::UiEvent::MessageReceived {
             notification_allowed: false,
             notification_title: None,
             notification_archived: Some(true),
@@ -1279,7 +1279,7 @@ async fn direct_group_mention_respects_mute_and_archive() {
         .await;
         assert!(matches!(
         ui_rx.try_recv(),
-            Ok(oxidezap_core::UiEvent::MessageReceived {
+            Ok(rwhatsapp_core::UiEvent::MessageReceived {
                 notification_allowed: false,
                 chat_name: Some(name),
                 notification_archived: Some(true),
@@ -1701,7 +1701,7 @@ async fn a_quote_of_your_own_message_is_left_for_the_chat_to_name() {
     );
 
     let mut message = ChatMessage::new_outgoing("MSG-REPLY".into(), "e o áudio?".into());
-    message.quoted = Some(oxidezap_core::QuotedMessage {
+    message.quoted = Some(rwhatsapp_core::QuotedMessage {
         remote_jid: None,
         message_id: "MSG-ORIGINAL".to_string(),
         sender_name: String::new(),
@@ -1817,7 +1817,7 @@ async fn persisted_proto(store: &SqliteStore, id: &str) -> wa::Message {
                 .bind::<diesel::sql_types::Integer, _>(device)
                 .bind::<diesel::sql_types::Text, _>(id)
                 .get_result(conn)
-                .map_err(oxidezap_chat_store::db_err)
+                .map_err(rwhatsapp_chat_store::db_err)
         })
         .await
         .expect("read stored proto");
@@ -1844,7 +1844,7 @@ fn has_quoted_snapshot(message: &wa::Message) -> bool {
 #[tokio::test]
 async fn starred_and_pending_media_reads_project_rehydrated_quotes() {
     let store =
-        SqliteStore::open("file:oxidezap-session-quote-secondary-reads?mode=memory&cache=shared")
+        SqliteStore::open("file:rwhatsapp-session-quote-secondary-reads?mode=memory&cache=shared")
             .await
             .expect("in-memory store");
     store
@@ -1943,7 +1943,7 @@ async fn starred_and_pending_media_reads_project_rehydrated_quotes() {
     );
     let quote = projected.quoted.expect("projected quote");
     assert_eq!(quote.preview, "original photo");
-    assert_eq!(quote.kind, Some(oxidezap_core::QuotedKind::Image));
+    assert_eq!(quote.kind, Some(rwhatsapp_core::QuotedKind::Image));
 
     let pending = chat_store
         .pending_media_messages(Some(&TEST_PEER.parse().expect("test JID")), 10)
@@ -1957,7 +1957,7 @@ async fn starred_and_pending_media_reads_project_rehydrated_quotes() {
     );
     let quote = projected.quoted.expect("projected media quote");
     assert_eq!(quote.preview, "original photo");
-    assert_eq!(quote.kind, Some(oxidezap_core::QuotedKind::Image));
+    assert_eq!(quote.kind, Some(rwhatsapp_core::QuotedKind::Image));
 }
 
 async fn test_session(name: &str) -> (Arc<ChatStore>, Arc<Client>) {
@@ -1968,7 +1968,7 @@ async fn test_session(name: &str) -> (Arc<ChatStore>, Arc<Client>) {
 /// Construct a bot and its synthetic store for reloader integration tests.
 async fn test_bot(name: &str) -> (Arc<ChatStore>, whatsapp_rust::bot::Bot) {
     let store = SqliteStore::open(&format!(
-        "file:oxidezap-session-{name}?mode=memory&cache=shared"
+        "file:rwhatsapp-session-{name}?mode=memory&cache=shared"
     ))
     .await
     .expect("in-memory store");
@@ -2151,7 +2151,7 @@ fn alias_history_unread_deduplicates_only_matching_messages() {
         sender: "12025550143@s.whatsapp.net".to_string(),
         sender_name: None,
         content: id.to_string(),
-        timestamp: oxidezap_core::time::now_utc(),
+        timestamp: rwhatsapp_core::time::now_utc(),
         is_from_me: false,
         is_read: false,
         media: None,
@@ -2198,7 +2198,7 @@ fn watched_updates_come_back_watched() {
         sender: "12025550143@s.whatsapp.net".to_string(),
         sender_name: None,
         content: id.to_string(),
-        timestamp: oxidezap_core::time::now_utc(),
+        timestamp: rwhatsapp_core::time::now_utc(),
         is_from_me: from_me,
         is_read: false,
         media: None,
@@ -2214,7 +2214,7 @@ fn watched_updates_come_back_watched() {
         link_preview: None,
         card: None,
     };
-    let mut broadcast = Chat::new(oxidezap_core::STATUS_BROADCAST_JID.to_string());
+    let mut broadcast = Chat::new(rwhatsapp_core::STATUS_BROADCAST_JID.to_string());
     broadcast.messages = vec![
         update("SEEN", false),
         update("NEW", false),
@@ -2511,9 +2511,9 @@ async fn a_scoped_load_skips_an_archived_chat() {
 #[tokio::test]
 async fn history_hydration_carries_persisted_group_hierarchy_to_core_chat() {
     let (chat_store, client) = test_session("group-hierarchy-hydration").await;
-    let hierarchy = oxidezap_core::GroupHierarchy::Subgroup {
+    let hierarchy = rwhatsapp_core::GroupHierarchy::Subgroup {
         parent_jid: "120363000000000009@g.us".into(),
-        kind: oxidezap_core::SubgroupKind::General,
+        kind: rwhatsapp_core::SubgroupKind::General,
     };
     let entry = ChatEntry {
         jid: "120363000000000001@g.us".parse().expect("group JID"),
@@ -2758,19 +2758,19 @@ async fn a_contact_update_repairs_an_already_seen_lid_chat() {
 /// makes that safe is that the two agree.
 #[test]
 fn a_message_cursor_survives_the_round_trip() {
-    let mut row = oxidezap_chat_store::StoredMessage {
+    let mut row = rwhatsapp_chat_store::StoredMessage {
         group_membership: None,
         chat_jid: "5599000000001@s.whatsapp.net".parse().unwrap(),
         id: "3EB0".to_string(),
         sender_jid: "5599000000001@s.whatsapp.net".parse().unwrap(),
         from_me: false,
-        timestamp: oxidezap_core::time::from_sdk(
+        timestamp: rwhatsapp_core::time::from_sdk(
             wacore::Timestamp::from_millis(1_700_000_000_123).unwrap(),
         ),
-        kind: oxidezap_chat_store::MessageKind::Text,
+        kind: rwhatsapp_chat_store::MessageKind::Text,
         text: Some("olá".to_string()),
         message: None,
-        status: oxidezap_chat_store::MessageStatus::Delivered,
+        status: rwhatsapp_chat_store::MessageStatus::Delivered,
         revoked: false,
         local_revoke_placeholder: false,
         received_as_shared_history: false,
@@ -2804,20 +2804,20 @@ fn stored_edit_state_reaches_own_and_peer_bubbles_in_direct_and_group_chats() {
     const PEER: &str = "559900000001@s.whatsapp.net";
     const GROUP: &str = "120363000000000001@g.us";
     let timestamp =
-        oxidezap_core::time::from_sdk(wacore::Timestamp::from_millis(1_700_000_000_000).unwrap());
+        rwhatsapp_core::time::from_sdk(wacore::Timestamp::from_millis(1_700_000_000_000).unwrap());
     for chat_jid in [PEER, GROUP] {
         for from_me in [false, true] {
-            let stored = oxidezap_chat_store::StoredMessage {
+            let stored = rwhatsapp_chat_store::StoredMessage {
                 group_membership: None,
                 chat_jid: chat_jid.parse().unwrap(),
                 id: format!("EDITED-{from_me}"),
                 sender_jid: PEER.parse().unwrap(),
                 from_me,
                 timestamp,
-                kind: oxidezap_chat_store::MessageKind::Text,
+                kind: rwhatsapp_chat_store::MessageKind::Text,
                 text: Some("corrected".into()),
                 message: None,
-                status: oxidezap_chat_store::MessageStatus::Delivered,
+                status: rwhatsapp_chat_store::MessageStatus::Delivered,
                 starred: false,
                 edited_at: Some(timestamp),
                 revoked: false,
@@ -2871,7 +2871,7 @@ async fn a_truncated_load_says_where_the_list_continues() {
     let after = parse_chat_cursor(&token).expect("this crate reads its own token");
     let page = chat_store
         .chats_page(
-            oxidezap_chat_store::ChatArchiveFilter::Unarchived,
+            rwhatsapp_chat_store::ChatArchiveFilter::Unarchived,
             Some(after),
             5,
         )
@@ -2895,13 +2895,13 @@ fn a_chat_cursor_keeps_an_address_with_a_colon_in_it() {
     let entry = ChatEntry {
         jid: "5599000000001:57@s.whatsapp.net".parse().unwrap(),
         name: None,
-        last_message_at: Some(oxidezap_core::time::from_sdk(
+        last_message_at: Some(rwhatsapp_core::time::from_sdk(
             wacore::Timestamp::from_millis(1_700_000_000_123).unwrap(),
         )),
         last_message_preview: None,
         last_message_kind: None,
         unread_count: 0,
-        pinned_at: Some(oxidezap_core::time::from_sdk(
+        pinned_at: Some(rwhatsapp_core::time::from_sdk(
             wacore::Timestamp::from_millis(1_699_999_999_000).unwrap(),
         )),
         muted_until: None,
@@ -2956,7 +2956,7 @@ async fn a_send_before_the_session_is_up_still_fails_its_bubble() {
         .expect("the send task runs");
 
     match events.try_recv() {
-        Ok(oxidezap_core::UiEvent::SendFailed { message_id, .. }) => {
+        Ok(rwhatsapp_core::UiEvent::SendFailed { message_id, .. }) => {
             assert_eq!(message_id, "local-1");
         }
         other => panic!("the bubble was left pending: {other:?}"),
@@ -3000,10 +3000,10 @@ async fn a_session_is_never_observed_half_open() {
     );
     let session: super::SessionSlot = Arc::new(super::Mutex::new(None));
 
-    let stores = StoreRegistry::new("file:oxidezap-session-half-open?mode=memory&cache=shared");
+    let stores = StoreRegistry::new("file:rwhatsapp-session-half-open?mode=memory&cache=shared");
     let opening = WhatsAppClient::open_session(
         &stores,
-        oxidezap_core::AccountId::LEGACY,
+        rwhatsapp_core::AccountId::LEGACY,
         &ui_tx,
         &session,
         super::chat_names::ChatNameResolveSignal::new(),
@@ -3048,10 +3048,10 @@ async fn closing_takes_the_client_away_with_the_store() {
         Arc::new(super::ui_queue::HistoryBudget::new()),
     );
     let session: super::SessionSlot = Arc::new(super::Mutex::new(None));
-    let stores = StoreRegistry::new("file:oxidezap-session-close?mode=memory&cache=shared");
+    let stores = StoreRegistry::new("file:rwhatsapp-session-close?mode=memory&cache=shared");
     WhatsAppClient::open_session(
         &stores,
-        oxidezap_core::AccountId::LEGACY,
+        rwhatsapp_core::AccountId::LEGACY,
         &ui_tx,
         &session,
         super::chat_names::ChatNameResolveSignal::new(),
@@ -3134,7 +3134,7 @@ async fn a_new_connection_advances_the_generation_without_eager_full_pass() {
     );
 
     // When demand arrives, it executes under the new generation:
-    signal.ensure([oxidezap_core::AvatarDemand {
+    signal.ensure([rwhatsapp_core::AvatarDemand {
         jid: "a@s.whatsapp.net".to_string(),
         known_picture_id: None,
         cache_key: None,
@@ -3152,14 +3152,14 @@ async fn a_new_connection_advances_the_generation_without_eager_full_pass() {
 async fn ensure_coalesces_demands_and_upgrades_need_bytes() {
     let signal = super::AvatarResolveSignal::new();
     signal.ensure([
-        oxidezap_core::AvatarDemand {
+        rwhatsapp_core::AvatarDemand {
             jid: "a@s.whatsapp.net".to_string(),
             known_picture_id: Some("pic-1".to_string()),
             cache_key: Some("a-1".to_string()),
             need_bytes: false,
             cache_miss: false,
         },
-        oxidezap_core::AvatarDemand {
+        rwhatsapp_core::AvatarDemand {
             jid: "b@s.whatsapp.net".to_string(),
             known_picture_id: None,
             cache_key: None,
@@ -3169,7 +3169,7 @@ async fn ensure_coalesces_demands_and_upgrades_need_bytes() {
     ]);
 
     // Second demand upgrades a@s.whatsapp.net to need_bytes = true
-    signal.ensure([oxidezap_core::AvatarDemand {
+    signal.ensure([rwhatsapp_core::AvatarDemand {
         jid: "a@s.whatsapp.net".to_string(),
         known_picture_id: None,
         cache_key: None,
@@ -3247,7 +3247,7 @@ async fn phone_read_live_replay_does_not_notify_but_new_message_does() {
             true,
         )
         .await;
-        let Ok(oxidezap_core::UiEvent::MessageReceived {
+        let Ok(rwhatsapp_core::UiEvent::MessageReceived {
             message,
             notification_allowed,
             ..
@@ -3326,7 +3326,7 @@ async fn offline_replays_keep_phone_read_flags_without_alerting() {
     )
     .await;
     for expected_read in [true, false] {
-        let Ok(oxidezap_core::UiEvent::MessageReceived {
+        let Ok(rwhatsapp_core::UiEvent::MessageReceived {
             message,
             notification_allowed,
             ..
@@ -3385,7 +3385,7 @@ async fn live_and_reloaded_shared_contacts_show_the_same_details() {
         false,
     )
     .await;
-    let oxidezap_core::UiEvent::MessageReceived { message, .. } = ui_rx.recv().await.unwrap()
+    let rwhatsapp_core::UiEvent::MessageReceived { message, .. } = ui_rx.recv().await.unwrap()
     else {
         panic!("contact message event");
     };
@@ -3538,7 +3538,7 @@ async fn business_mentions_resolve_live_and_historical_cards() {
             1_700_000_100,
         );
         WhatsAppClient::handle_inbound_message(&proto, &info, &client, &ui_tx, &names, false).await;
-        let oxidezap_core::UiEvent::MessageReceived { message: live, .. } =
+        let rwhatsapp_core::UiEvent::MessageReceived { message: live, .. } =
             ui_rx.try_recv().unwrap()
         else {
             panic!("business message must be published")
@@ -3564,7 +3564,7 @@ async fn business_mentions_resolve_live_and_historical_cards() {
 
 #[tokio::test]
 async fn membership_labels_refresh_from_contacts_after_persistence_and_history_reload() {
-    use oxidezap_core::SystemNotice;
+    use rwhatsapp_core::SystemNotice;
     use whatsapp_rust::wacore::stanza::groups::{GroupNotificationAction, GroupParticipantInfo};
     use whatsapp_rust::wacore::types::events::{ContactUpdate, GroupUpdate};
     let (store, client) = test_session("membership-labels").await;
@@ -3677,7 +3677,7 @@ async fn membership_labels_refresh_from_contacts_after_persistence_and_history_r
 
 #[tokio::test]
 async fn membership_uses_a_late_local_mapping_without_replacing_wire_identity() {
-    use oxidezap_core::{GroupMembership, MembershipAction, NoticeParticipant};
+    use rwhatsapp_core::{GroupMembership, MembershipAction, NoticeParticipant};
     let (store, client) = test_session("membership-late-mapping").await;
     let names = book();
     let lid = "111000011112333@lid";
@@ -3717,7 +3717,7 @@ async fn membership_uses_a_late_local_mapping_without_replacing_wire_identity() 
 
 #[tokio::test]
 async fn membership_wire_phone_outranks_a_masked_lid_contact_label() {
-    use oxidezap_core::{GroupMembership, MembershipAction, NoticeParticipant};
+    use rwhatsapp_core::{GroupMembership, MembershipAction, NoticeParticipant};
     let (store, client) = test_session("membership-masked-lid-contact").await;
     let lid = "111000011112555@lid";
     feed(
@@ -3871,7 +3871,7 @@ async fn a_saturated_control_lane_triggers_recovery_without_waiting_for_its_hand
     );
     assert!(matches!(
         rx.try_recv(),
-        Ok(oxidezap_core::UiEvent::SessionResyncRequired(_))
+        Ok(rwhatsapp_core::UiEvent::SessionResyncRequired(_))
     ));
 }
 
@@ -3884,7 +3884,7 @@ async fn history_reloader_backs_off_when_control_queue_is_full() {
     let budget = Arc::new(super::ui_queue::HistoryBudget::new());
     let (tx, mut rx) = super::ui_queue::channel(reload.clone(), budget.clone());
     for _ in 0..256 {
-        tx.send(oxidezap_core::UiEvent::Error("synthetic control".into()))
+        tx.send(rwhatsapp_core::UiEvent::Error("synthetic control".into()))
             .unwrap();
     }
     let (stop, stopping) = tokio::sync::watch::channel(());
@@ -3920,12 +3920,12 @@ async fn history_reloader_backs_off_when_control_queue_is_full() {
     for _ in 0..256 {
         assert!(matches!(
             rx.try_recv(),
-            Ok(oxidezap_core::UiEvent::Error(_))
+            Ok(rwhatsapp_core::UiEvent::Error(_))
         ));
     }
     assert!(matches!(
         crate::exec::with_timeout(rx.recv(), std::time::Duration::from_secs(3)).await,
-        Some(Some(oxidezap_core::UiEvent::HistoryLoaded { .. }))
+        Some(Some(rwhatsapp_core::UiEvent::HistoryLoaded { .. }))
     ));
     let _ = stop.send(());
 }
@@ -3982,7 +3982,7 @@ async fn history_reloader_survives_oversized_pages_and_later_store_changes() {
     .await;
     reload.notify_one();
     let event = crate::exec::with_timeout(rx.recv(), std::time::Duration::from_secs(5)).await;
-    let Some(Some(oxidezap_core::UiEvent::HistoryLoaded { chats, .. })) = event else {
+    let Some(Some(rwhatsapp_core::UiEvent::HistoryLoaded { chats, .. })) = event else {
         panic!("history reloader stopped after admission rejection");
     };
     assert!(
@@ -4059,7 +4059,7 @@ async fn history_backfill_wait_uses_coverage_even_when_notice_predates_anchor() 
 #[test]
 fn history_backfill_wait_detects_older_rows_without_count_growth() {
     use super::ops::history_sync_progressed;
-    use oxidezap_chat_store::MessageCoverage;
+    use rwhatsapp_chat_store::MessageCoverage;
     let before = MessageCoverage {
         stored_count: 2,
         oldest_ms: Some(20),

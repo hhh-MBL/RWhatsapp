@@ -31,9 +31,9 @@ use crate::state::TrayState;
 /// state update is waiting.
 const EVENT_POLL: Duration = Duration::from_millis(100);
 
-const OPEN_ID: &str = "oxidezap-open";
-const HIDE_ID: &str = "oxidezap-hide";
-const QUIT_ID: &str = "oxidezap-quit";
+const OPEN_ID: &str = "rwhatsapp-open";
+const HIDE_ID: &str = "rwhatsapp-hide";
+const QUIT_ID: &str = "rwhatsapp-quit";
 
 /// Start the icon and keep it following the hub.
 ///
@@ -49,7 +49,7 @@ pub async fn start(hub: Arc<TrayHub>) -> Result<Box<dyn super::Tray>> {
     let (ready_tx, ready_rx) = tokio::sync::oneshot::channel::<Result<(), String>>();
 
     std::thread::Builder::new()
-        .name("oxidezap-tray".to_string())
+        .name("rwhatsapp-tray".to_string())
         .spawn(move || run(hub, initial, state_rx, ready_tx))
         .context("starting the tray thread")?;
 

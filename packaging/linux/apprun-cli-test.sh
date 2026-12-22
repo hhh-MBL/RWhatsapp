@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# AppImage CLI selection (AppRun --cli, or a symlink named oxidezap-cli): argument
+# AppImage CLI selection (AppRun --cli, or a symlink named rwhatsapp-cli): argument
 # boundaries, stdio and exit status. Runs in seconds (CI: .github/workflows/packaging-lint.yml).
 # No build or AppImage mount required; the bundled binaries are stand-ins.
 set -euo pipefail
@@ -7,17 +7,17 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 test_dir="$(mktemp -d)"
 trap 'rm -rf "$test_dir"' EXIT
-app_dir="$test_dir/OxideZap test.AppDir"
+app_dir="$test_dir/RWhatsapp test.AppDir"
 mkdir -p "$app_dir/usr/bin" "$app_dir/usr/share/applications"
 cp "$HERE/AppRun" "$app_dir/AppRun"
-printf '[Desktop Entry]\nType=Application\nName=OxideZap\nExec=oxidezap\n' \
-  >"$app_dir/usr/share/applications/org.oxidezap.client.local.desktop"
-cat >"$app_dir/usr/bin/oxidezap" <<'EOF'
+printf '[Desktop Entry]\nType=Application\nName=RWhatsapp\nExec=rwhatsapp\n' \
+  >"$app_dir/usr/share/applications/org.rwhatsapp.client.local.desktop"
+cat >"$app_dir/usr/bin/rwhatsapp" <<'EOF'
 #!/bin/sh
 printf 'gui\n'
 for arg do printf '<%s>\n' "$arg"; done
 EOF
-cat >"$app_dir/usr/bin/oxidezap-cli" <<'EOF'
+cat >"$app_dir/usr/bin/rwhatsapp-cli" <<'EOF'
 #!/bin/sh
 case "${1:-}" in
   read-line)
@@ -32,8 +32,8 @@ case "${1:-}" in
     ;;
 esac
 EOF
-chmod +x "$app_dir/AppRun" "$app_dir/usr/bin/oxidezap" "$app_dir/usr/bin/oxidezap-cli"
-export APPIMAGE="$test_dir/OxideZap test.AppImage"
+chmod +x "$app_dir/AppRun" "$app_dir/usr/bin/rwhatsapp" "$app_dir/usr/bin/rwhatsapp-cli"
+export APPIMAGE="$test_dir/RWhatsapp test.AppImage"
 : >"$APPIMAGE"
 export ARGV0="$APPIMAGE"
 export XDG_DATA_HOME="$test_dir/data"
@@ -46,11 +46,11 @@ expected=$'cli\n<send>\n<Some Chat>\n<>\n<*.txt>\n<--text>\n<hello world>'
 [[ "$("$app_dir/AppRun" --cli)" = cli ]] || fail "empty CLI invocation"
 
 # The AppImage runtime exposes the original symlink name through ARGV0.
-for argv0 in oxidezap-cli ./oxidezap-cli "$test_dir/with spaces/oxidezap-cli"; do
+for argv0 in rwhatsapp-cli ./rwhatsapp-cli "$test_dir/with spaces/rwhatsapp-cli"; do
   out="$(ARGV0="$argv0" "$app_dir/AppRun" --version)"
   [[ "$out" = $'cli\n<--version>' ]] || fail "CLI symlink not selected: $argv0"
 done
-out="$(ARGV0=oxidezap-cli "$app_dir/AppRun" --cli --version)"
+out="$(ARGV0=rwhatsapp-cli "$app_dir/AppRun" --cli --version)"
 [[ "$out" = $'cli\n<--version>' ]] || fail "CLI selector not removed with a symlink"
 
 request='{"request":"ping"}'
@@ -65,12 +65,12 @@ status=0
 # GUI invocations still forward all arguments; only a leading --cli is a selector.
 out="$("$app_dir/AppRun" 'some arg' --cli)"
 [[ "$out" = $'gui\n<some arg>\n<--cli>' ]] || fail "GUI arguments changed: $out"
-[[ -f "$XDG_DATA_HOME/applications/org.oxidezap.client.local.desktop" ]] || fail "GUI integration lost"
-out="$(ARGV0=another-oxidezap-cli "$app_dir/AppRun" status)"
+[[ -f "$XDG_DATA_HOME/applications/org.rwhatsapp.client.local.desktop" ]] || fail "GUI integration lost"
+out="$(ARGV0=another-rwhatsapp-cli "$app_dir/AppRun" status)"
 [[ "$out" = $'gui\n<status>' ]] || fail "an unrelated filename selected CLI"
 
 # A broken package must fail visibly, rather than silently opening the GUI.
-rm "$app_dir/usr/bin/oxidezap-cli"
+rm "$app_dir/usr/bin/rwhatsapp-cli"
 status=0
 "$app_dir/AppRun" --cli --version >"$test_dir/missing-out" 2>"$test_dir/missing-err" || status=$?
 [[ "$status" != 0 ]] || fail "missing CLI succeeded"

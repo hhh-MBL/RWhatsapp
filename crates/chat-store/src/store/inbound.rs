@@ -60,7 +60,7 @@ pub(super) fn apply_inbound(
         super::status_posts::resolve_id(
             conn,
             device_id,
-            oxidezap_core::StatusPostKey {
+            rwhatsapp_core::StatusPostKey {
                 origin: info.source.chat.to_non_ad_string(),
                 sender: stored_sender(author, false),
                 from_me,
@@ -303,7 +303,7 @@ pub(super) fn apply_inbound(
                 cs.chats = true;
             }
             cs.message_chats.insert(if status_post {
-                oxidezap_core::STATUS_BROADCAST_JID.to_owned()
+                rwhatsapp_core::STATUS_BROADCAST_JID.to_owned()
             } else {
                 chat
             });

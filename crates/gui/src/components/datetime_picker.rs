@@ -1,4 +1,4 @@
-//! Generic calendar + time picker widget for [`oxidezap_core::PluginWidget::DateTime`].
+//! Generic calendar + time picker widget for [`rwhatsapp_core::PluginWidget::DateTime`].
 //!
 //! Draws a localized month grid, hour/minute steppers, and quick presets using
 //! theme tokens and rem-based sizing.

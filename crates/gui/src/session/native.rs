@@ -14,7 +14,7 @@ use std::io::BufReader;
 use std::sync::Arc;
 
 use log::info;
-use oxidezap_ipc::{Endpoint, Link};
+use rwhatsapp_ipc::{Endpoint, Link};
 
 use super::attach;
 use super::frames::Frames;
@@ -37,7 +37,7 @@ const READER_PATIENCE: std::time::Duration = std::time::Duration::from_secs(2);
 /// Returns the events it will publish. The daemon reloads history for a
 /// client that asks for events, so the chats arrive without being asked
 /// for separately.
-pub(super) fn connect(account: oxidezap_core::AccountId) -> std::io::Result<(Session, Events)> {
+pub(super) fn connect(account: rwhatsapp_core::AccountId) -> std::io::Result<(Session, Events)> {
     connect_over_account(connect_or_start()?, account)
 }
 
@@ -97,7 +97,7 @@ const RELAY_ID: u64 = 1;
 /// act on the intent there. The probe never starts a daemon: with none
 /// listening there is no window to hand anything to, and the window this
 /// process is about to open starts one as usual.
-pub(crate) fn relay_open_chat(intent: &oxidezap_core::SendIntent) -> bool {
+pub(crate) fn relay_open_chat(intent: &rwhatsapp_core::SendIntent) -> bool {
     match Endpoint::connect() {
         Ok(endpoint) => relay_over(endpoint, intent),
         Err(_) => false,
@@ -107,7 +107,7 @@ pub(crate) fn relay_open_chat(intent: &oxidezap_core::SendIntent) -> bool {
 /// [`relay_open_chat`] over an endpoint already connected, split so a test
 /// can stand its own listener up — the decision worth exercising is what the
 /// daemon's answer means, not where the socket lives.
-fn relay_over(endpoint: Endpoint, intent: &oxidezap_core::SendIntent) -> bool {
+fn relay_over(endpoint: Endpoint, intent: &rwhatsapp_core::SendIntent) -> bool {
     let Ok((reader, writer)) = endpoint.split() else {
         return false;
     };
@@ -129,11 +129,11 @@ fn relay_over(endpoint: Endpoint, intent: &oxidezap_core::SendIntent) -> bool {
                 Ok(_) => {}
             }
             match super::frames::parse(&line) {
-                Some(oxidezap_ipc::DaemonMessage::Accepted { id: Some(RELAY_ID) }) => {
+                Some(rwhatsapp_ipc::DaemonMessage::Accepted { id: Some(RELAY_ID) }) => {
                     let _ = answered.send(true);
                     return;
                 }
-                Some(oxidezap_ipc::DaemonMessage::Error {
+                Some(rwhatsapp_ipc::DaemonMessage::Error {
                     id: Some(RELAY_ID), ..
                 }) => {
                     let _ = answered.send(false);
@@ -146,16 +146,16 @@ fn relay_over(endpoint: Endpoint, intent: &oxidezap_core::SendIntent) -> bool {
         }
     });
     let link = Link::over_stream(writer);
-    let hello = oxidezap_ipc::Request::bare(oxidezap_ipc::ClientRequest::Hello {
-        protocol: oxidezap_ipc::PROTOCOL_VERSION,
-        scope: oxidezap_ipc::ClientScope::Control,
+    let hello = rwhatsapp_ipc::Request::bare(rwhatsapp_ipc::ClientRequest::Hello {
+        protocol: rwhatsapp_ipc::PROTOCOL_VERSION,
+        scope: rwhatsapp_ipc::ClientScope::Control,
         session_events: false,
         owns_window: false,
         call_video: false,
     });
-    let ask = oxidezap_ipc::Request {
+    let ask = rwhatsapp_ipc::Request {
         id: Some(RELAY_ID),
-        request: oxidezap_ipc::ClientRequest::OpenChat {
+        request: rwhatsapp_ipc::ClientRequest::OpenChat {
             phone: intent.phone.clone(),
             text: intent.text.clone(),
         },
@@ -190,12 +190,12 @@ fn relay_over(endpoint: Endpoint, intent: &oxidezap_core::SendIntent) -> bool {
 /// thing that was never in doubt.
 #[cfg(test)]
 fn connect_over(endpoint: Endpoint) -> std::io::Result<(Session, Events)> {
-    connect_over_account(endpoint, oxidezap_core::AccountId::LEGACY)
+    connect_over_account(endpoint, rwhatsapp_core::AccountId::LEGACY)
 }
 
 fn connect_over_account(
     endpoint: Endpoint,
-    account: oxidezap_core::AccountId,
+    account: rwhatsapp_core::AccountId,
 ) -> std::io::Result<(Session, Events)> {
     let (reader, writer) = endpoint.split()?;
     // Taken before the reader is handed to its thread, because after that
@@ -248,12 +248,12 @@ fn connect_over_account(
 /// may wait for room.
 #[allow(clippy::too_many_arguments)]
 fn start_reader(
-    reader: oxidezap_ipc::Reader,
+    reader: rwhatsapp_ipc::Reader,
     sink: ReaderSink,
     pending: Pending,
     pictures: crate::video::LatestFrames,
     recover: crate::video::RecoverySink,
-    hangup: oxidezap_ipc::Hangup,
+    hangup: rwhatsapp_ipc::Hangup,
     session: &mut Session,
 ) -> std::io::Result<()> {
     let (alive, until_gone) = std::sync::mpsc::channel::<()>();
@@ -261,7 +261,7 @@ fn start_reader(
     // connection with nobody reading it, which the caller must not be handed
     // as a working session.
     std::thread::Builder::new()
-        .name("oxidezap-ipc".to_string())
+        .name("rwhatsapp-ipc".to_string())
         .spawn(move || {
             let _alive = alive;
             read_frames(reader, &sink, &pending, &pictures, recover);
@@ -276,7 +276,7 @@ fn start_reader(
         // still tearing down. The wait only reaps the reader, so it keeps a
         // thread of its own the way `reap` keeps one for the child.
         let _ = std::thread::Builder::new()
-            .name("oxidezap-ipc-wait".to_string())
+            .name("rwhatsapp-ipc-wait".to_string())
             .spawn(move || {
                 let _ = until_gone.recv_timeout(READER_PATIENCE);
             });
@@ -300,7 +300,7 @@ fn start_reader(
 /// window that still reads as connected, with no events arriving, every send
 /// spinning on an answer nothing will produce, and no reconnect scheduled.
 fn read_frames(
-    stream: oxidezap_ipc::Reader,
+    stream: rwhatsapp_ipc::Reader,
     events: &ReaderSink,
     pending: &Pending,
     pictures: &crate::video::LatestFrames,
@@ -318,7 +318,7 @@ fn read_frames(
     frames.finish();
 }
 
-fn read_loop(stream: oxidezap_ipc::Reader, frames: &mut Frames<'_>) {
+fn read_loop(stream: rwhatsapp_ipc::Reader, frames: &mut Frames<'_>) {
     let mut reader = BufReader::new(stream);
     // Bounded, through the same framing the daemon's own reader is bounded
     // by: reading a frame into a `String` with nothing stopping it means a
@@ -326,32 +326,32 @@ fn read_loop(stream: oxidezap_ipc::Reader, frames: &mut Frames<'_>) {
     // killed.
     let mut buf = Vec::new();
     loop {
-        let frame = oxidezap_ipc::read_frame_with(
+        let frame = rwhatsapp_ipc::read_frame_with(
             &mut reader,
             &mut buf,
-            oxidezap_ipc::MAX_DAEMON_FRAME_BYTES,
+            rwhatsapp_ipc::MAX_DAEMON_FRAME_BYTES,
             |line| {
                 super::frames::parse(line).is_some_and(|message| frames.apply(message).is_break())
             },
         );
         let stop = match frame {
-            Ok(Some(oxidezap_ipc::FrameResult::Line(stop))) => stop,
-            Ok(Some(oxidezap_ipc::FrameResult::NotUtf8)) => {
+            Ok(Some(rwhatsapp_ipc::FrameResult::Line(stop))) => stop,
+            Ok(Some(rwhatsapp_ipc::FrameResult::NotUtf8)) => {
                 log::warn!("the daemon sent a frame that is not text; ignoring it");
                 continue;
             }
-            Ok(Some(oxidezap_ipc::FrameResult::TooLong)) => {
+            Ok(Some(rwhatsapp_ipc::FrameResult::TooLong)) => {
                 // Named rather than left to the outage screen: this ending
                 // arms no countdown, because the frame that overran is one
                 // the daemon rebuilds on every attach and reconnecting meets
                 // the same one.
                 log::error!(
                     "the daemon sent a frame past {} bytes with no end to it",
-                    oxidezap_ipc::MAX_DAEMON_FRAME_BYTES
+                    rwhatsapp_ipc::MAX_DAEMON_FRAME_BYTES
                 );
-                frames.fault(oxidezap_core::Fault::oversized(format!(
+                frames.fault(rwhatsapp_core::Fault::oversized(format!(
                     "the background service sent a frame larger than {} bytes",
-                    oxidezap_ipc::MAX_DAEMON_FRAME_BYTES
+                    rwhatsapp_ipc::MAX_DAEMON_FRAME_BYTES
                 )));
                 break;
             }
@@ -374,7 +374,7 @@ const START_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 /// How long to leave a daemon we started to take its lock and bind.
 const START_ATTEMPT: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// Connect, starting `oxidezapd` for as long as nothing is listening.
+/// Connect, starting `rwhatsapp-daemon` for as long as nothing is listening.
 ///
 /// The front end no longer owns a session, so there has to be one: a first run
 /// on a fresh machine would otherwise show an error where it should show a QR
@@ -391,7 +391,7 @@ const START_ATTEMPT: std::time::Duration = std::time::Duration::from_secs(2);
 fn connect_or_start() -> std::io::Result<Endpoint> {
     // Only for the message: connecting is the endpoint's business, and on
     // Windows this is a pipe name rather than anything on disk.
-    let path = oxidezap_ipc::endpoint_path()
+    let path = rwhatsapp_ipc::endpoint_path()
         .ok_or_else(|| std::io::Error::other("no per-user directory to look for the daemon in"))?;
     let program = daemon_program().ok_or_else(|| {
         std::io::Error::other(
@@ -455,7 +455,7 @@ fn connect_or_start() -> std::io::Result<Endpoint> {
 /// thread per daemon this process started, which is at most one.
 fn reap(child: DaemonChild) {
     let _ = std::thread::Builder::new()
-        .name("oxidezap-daemon-wait".to_string())
+        .name("rwhatsapp-daemon-wait".to_string())
         .spawn(move || {
             loop {
                 let running = matches!(
@@ -486,13 +486,13 @@ fn reap(child: DaemonChild) {
 /// `None` rather than a bare name, which `PATH` would resolve — the same
 /// reason the daemon's `front_end_program` gives for the other direction: a
 /// window started from an arranged environment would start whatever that
-/// environment calls `oxidezapd`, and there is no session more sensitive
+/// environment calls `rwhatsapp-daemon`, and there is no session more sensitive
 /// than the one that holds the account.
 fn daemon_program() -> Option<std::path::PathBuf> {
     const NAMES: &[&str] = if cfg!(windows) {
-        &["RWhatsapp-daemon.exe", "oxidezapd.exe"]
+        &["RWhatsapp-daemon.exe", "RWhatsapp-daemon.exe"]
     } else {
-        &["RWhatsapp-daemon", "oxidezapd"]
+        &["RWhatsapp-daemon", "rwhatsapp-daemon"]
     };
     let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
     NAMES
@@ -539,7 +539,7 @@ fn detached_command(program: &std::path::Path) -> std::process::Command {
 /// What dropping a connection does to the daemon at the other end.
 ///
 /// Unix, and that is a statement about this box rather than about the code:
-/// the endpoint's platform split is `oxidezap_ipc`'s, a listener of our own is
+/// the endpoint's platform split is `rwhatsapp_ipc`'s, a listener of our own is
 /// a `UnixListener` here and a named pipe there, and CI's `cross` job is what
 /// runs the pipe. What these prove is the half that is written *here* — that
 /// the owner ends the connection, that a handle does not, and in which order
@@ -551,7 +551,7 @@ mod tests {
     use std::sync::Arc;
     use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 
-    use oxidezap_ipc::{ClientRequest, Endpoint, Link};
+    use rwhatsapp_ipc::{ClientRequest, Endpoint, Link};
 
     use super::Teardown;
     use super::{Session, connect_over};
@@ -577,7 +577,7 @@ mod tests {
         use std::io::Write as _;
 
         let path =
-            std::env::temp_dir().join(format!("oxidezap-relay-{}-{name}.sock", std::process::id()));
+            std::env::temp_dir().join(format!("rwhatsapp-relay-{}-{name}.sock", std::process::id()));
         let _ = std::fs::remove_file(&path);
         let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
         let heard = std::thread::spawn(move || {
@@ -585,20 +585,20 @@ mod tests {
             let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
             let hello = lines.next().expect("the hello").unwrap();
             assert!(hello.contains("\"request\":\"hello\""), "{hello}");
-            let control = oxidezap_ipc::DaemonMessage::ControlHello {
-                protocol: oxidezap_ipc::PROTOCOL_VERSION,
-                accounts: oxidezap_ipc::AccountsSnapshot {
+            let control = rwhatsapp_ipc::DaemonMessage::ControlHello {
+                protocol: rwhatsapp_ipc::PROTOCOL_VERSION,
+                accounts: rwhatsapp_ipc::AccountsSnapshot {
                     accounts: Vec::new(),
                 },
             };
             writeln!(stream, "{}", serde_json::to_string(&control).unwrap()).unwrap();
             let ask = lines.next().expect("the link request").unwrap();
             let answer = if accepted {
-                oxidezap_ipc::DaemonMessage::Accepted { id: Some(1) }
+                rwhatsapp_ipc::DaemonMessage::Accepted { id: Some(1) }
             } else {
-                oxidezap_ipc::DaemonMessage::Error {
+                rwhatsapp_ipc::DaemonMessage::Error {
                     id: Some(1),
-                    error: oxidezap_ipc::ProtocolError::Refused {
+                    error: rwhatsapp_ipc::ProtocolError::Refused {
                         detail: "no window is attached".into(),
                     },
                 }
@@ -614,7 +614,7 @@ mod tests {
     #[test]
     fn a_relayed_link_intent_says_so() {
         let (path, heard) = relay_peer("accepted", true);
-        let intent = oxidezap_core::SendIntent {
+        let intent = rwhatsapp_core::SendIntent {
             phone: "12025550123".into(),
             text: Some("hi".into()),
         };
@@ -634,7 +634,7 @@ mod tests {
     #[test]
     fn an_unrelayed_link_intent_says_so() {
         let (path, heard) = relay_peer("refused", false);
-        let intent = oxidezap_core::SendIntent {
+        let intent = rwhatsapp_core::SendIntent {
             phone: "12025550123".into(),
             text: None,
         };
@@ -659,7 +659,7 @@ mod tests {
         /// Listen, accept one client, and report every line until it ends.
         fn listening(name: &str) -> std::io::Result<Self> {
             let path = std::env::temp_dir().join(format!(
-                "oxidezap-session-{}-{name}.sock",
+                "rwhatsapp-session-{}-{name}.sock",
                 std::process::id()
             ));
             let _ = std::fs::remove_file(&path);
@@ -783,13 +783,13 @@ mod tests {
         let (old, _events) = old_peer.client().unwrap();
         old_peer.hello();
         let recover = super::super::recovery::sink(old.conn.wire.clone()).unwrap();
-        assert!(recover("original-call", oxidezap_core::VideoStream::Remote));
+        assert!(recover("original-call", rwhatsapp_core::VideoStream::Remote));
         let line = old_peer.heard.recv_timeout(SOON).unwrap().unwrap();
-        let request: oxidezap_ipc::Request = serde_json::from_str(&line).unwrap();
+        let request: rwhatsapp_ipc::Request = serde_json::from_str(&line).unwrap();
         assert!(matches!(
             request.request,
-            ClientRequest::Call(oxidezap_ipc::CallAction::RequestVideoKeyframe { call_id, stream })
-                if call_id == "original-call" && stream == oxidezap_core::VideoStream::Remote
+            ClientRequest::Call(rwhatsapp_ipc::CallAction::RequestVideoKeyframe { call_id, stream })
+                if call_id == "original-call" && stream == rwhatsapp_core::VideoStream::Remote
         ));
         drop(old);
         assert!(old_peer.ended());
@@ -797,7 +797,7 @@ mod tests {
         let new_peer = Peer::listening("recovery-new").unwrap();
         let (_new, _events) = new_peer.client().unwrap();
         new_peer.hello();
-        let _ = recover("original-call", oxidezap_core::VideoStream::Local);
+        let _ = recover("original-call", rwhatsapp_core::VideoStream::Local);
         assert!(new_peer.quiet());
     }
 
@@ -811,7 +811,7 @@ mod tests {
         let (sent, received) = channel();
         std::thread::spawn(move || {
             let admitted = (0..16)
-                .filter(|_| recover("busy-call", oxidezap_core::VideoStream::Remote))
+                .filter(|_| recover("busy-call", rwhatsapp_core::VideoStream::Remote))
                 .count();
             let _ = sent.send(admitted);
         });

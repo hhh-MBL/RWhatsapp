@@ -6,16 +6,16 @@ version = 4
 name = "autoreply"
 version = "0.1.0"
 dependencies = [
- "oxidezap-plugin",
+ "rwhatsapp-plugin",
 ]
 
 [[package]]
-name = "oxidezap-plugin"
+name = "rwhatsapp-plugin"
 version = "0.1.0"
 dependencies = [
- "oxidezap-plugin-abi",
+ "rwhatsapp-plugin-abi",
 ]
 
 [[package]]
-name = "oxidezap-plugin-abi"
+name = "rwhatsapp-plugin-abi"
 version = "0.1.0"

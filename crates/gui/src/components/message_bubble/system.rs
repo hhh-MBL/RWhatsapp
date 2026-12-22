@@ -9,7 +9,7 @@ use gpui::{
 };
 use gpui_component::ActiveTheme as _;
 use gpui_component::Icon;
-use oxidezap_core::{CallOutcome, CallRecord, SystemNotice};
+use rwhatsapp_core::{CallOutcome, CallRecord, SystemNotice};
 
 use crate::app::WhatsAppApp;
 use crate::components::ProductIcon;

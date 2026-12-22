@@ -8,7 +8,7 @@ use gpui::{
 };
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::{Disableable as _, Icon, IconName, Sizable as _};
-use oxidezap_core::ActiveCall;
+use rwhatsapp_core::ActiveCall;
 
 use crate::app::WhatsAppApp;
 use crate::components::{Avatar, ProductIcon};

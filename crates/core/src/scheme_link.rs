@@ -34,7 +34,7 @@ pub struct SendIntent {
 
 /// The first click-to-chat link among `args`, if there is one.
 ///
-/// The desktop entry passes the link as one argument (`Exec=oxidezap %u`), so
+/// The desktop entry passes the link as one argument (`Exec=rwhatsapp %u`), so
 /// this scans rather than taking a position: argument zero is the program,
 /// and anything that is not a link is a flag or a filename this binary does
 /// not otherwise read. First match wins, which is also the order a shell
@@ -485,7 +485,7 @@ mod tests {
     fn args_are_scanned_for_the_first_link() {
         assert_eq!(
             send_intent_from_args([
-                "oxidezap",
+                "rwhatsapp",
                 "--flag",
                 "not-a-link",
                 "whatsapp://send?phone=12025550123&text=hi",
@@ -493,7 +493,7 @@ mod tests {
             ]),
             Some(intent("12025550123", Some("hi")))
         );
-        assert_eq!(send_intent_from_args(["oxidezap"]), None);
+        assert_eq!(send_intent_from_args(["rwhatsapp"]), None);
     }
 
     fn chat_with_sender(jid: &str, sender: &str) -> Chat {

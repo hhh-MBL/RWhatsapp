@@ -52,10 +52,10 @@ mod tests {
     #[test]
     fn first_strong_character_sets_alignment() {
         assert!(is_rtl("שלום עולם"));
-        assert!(is_rtl("123: שלום OxideZap"));
+        assert!(is_rtl("123: שלום RWhatsapp"));
         assert!(is_rtl("👋 שלום!"));
         assert!(is_rtl("مرحبا بالعالم"));
-        assert!(!is_rtl("123: OxideZap שלום"));
+        assert!(!is_rtl("123: RWhatsapp שלום"));
         assert!(!is_rtl("Hello שלום"));
         assert!(!is_rtl("123 :)"));
         assert!(!is_rtl(""));

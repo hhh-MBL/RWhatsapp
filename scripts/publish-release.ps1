@@ -9,7 +9,7 @@ param(
     [string]$Version,
 
     [string]$Repo = "hhh-MBL/RWhatsapp",
-    [string]$RepoDir = "C:\Users\almon\Documents\Codex\2026-12-09\che\work\oxidezap-client",
+    [string]$RepoDir = "C:\Users\almon\Documents\Codex\2026-12-09\che\work\rwhatsapp-client",
     [string]$BundleDir = "D:\AlmondPrivateVault\RWhatsapp",
     [string]$Notes = "Updated RWhatsapp Desktop release."
 )

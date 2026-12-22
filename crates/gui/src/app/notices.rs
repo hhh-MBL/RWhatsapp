@@ -119,7 +119,7 @@ impl Notices {
         self.push(
             text.into(),
             tone,
-            oxidezap_core::time::now_utc()
+            rwhatsapp_core::time::now_utc()
                 + chrono::Duration::from_std(LIFETIME).unwrap_or(chrono::Duration::seconds(6)),
         );
         self.sweep(cx);
@@ -181,7 +181,7 @@ impl Notices {
             loop {
                 crate::platform::sleep(SWEEP).await;
                 let more = entity.update(cx, |notices, cx| {
-                    if notices.expire(oxidezap_core::time::now_utc()) {
+                    if notices.expire(rwhatsapp_core::time::now_utc()) {
                         cx.notify();
                     }
                     !notices.shown.is_empty()
@@ -298,7 +298,7 @@ mod tests {
     /// reads.
     #[test]
     fn a_failure_says_whether_asking_again_is_worth_it() {
-        use oxidezap_ipc::ProtocolError;
+        use rwhatsapp_ipc::ProtocolError;
 
         let network = Failure::from(&ProtocolError::Failed {
             detail: "connection reset by peer".to_string(),
@@ -325,7 +325,7 @@ mod tests {
     /// `Refused` on the wire — which is what they were.
     #[test]
     fn what_the_daemon_said_decides_it() {
-        use oxidezap_ipc::ProtocolError;
+        use rwhatsapp_ipc::ProtocolError;
 
         assert!(
             Failure::from(&ProtocolError::Failed {

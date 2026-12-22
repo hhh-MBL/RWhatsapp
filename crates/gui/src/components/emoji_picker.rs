@@ -365,7 +365,7 @@ mod tests {
             yellow > 1000,
             "picker did not paint its yellow PNG artwork: {yellow}"
         );
-        if let Some(path) = std::env::var_os("OXIDEZAP_PICKER_PREVIEW") {
+        if let Some(path) = std::env::var_os("RWHATSAPP_PICKER_PREVIEW") {
             screenshot.save(path).unwrap();
         }
     }
@@ -406,7 +406,7 @@ mod tests {
             let _ = cx.capture_screenshot(*window).unwrap();
         }
         let screenshot = cx.capture_screenshot(*window).unwrap();
-        if let Some(path) = std::env::var_os("OXIDEZAP_PICKER_PREVIEW") {
+        if let Some(path) = std::env::var_os("RWHATSAPP_PICKER_PREVIEW") {
             screenshot.save(path).unwrap();
         }
     }

@@ -1,7 +1,7 @@
 //! Recent call records from the companion history and app-state snapshot.
 
 use super::{Task, WhatsAppClient};
-use oxidezap_wire::dto::CallEventDto;
+use rwhatsapp_wire::dto::CallEventDto;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},

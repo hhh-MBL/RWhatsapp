@@ -36,7 +36,7 @@ use crate::video::VideoPlayerState;
 /// keeps the picture from being pushed off its own screen. Roughly six lines
 /// at the usual line height, which is most captions whole.
 pub(crate) const CAPTION_LINES: f32 = 9.0;
-use oxidezap_core::{ChatMessage, MediaType};
+use rwhatsapp_core::{ChatMessage, MediaType};
 
 /// What the viewer needs that only the app can resolve.
 pub struct ViewerProps {
@@ -185,6 +185,7 @@ pub fn render_media_viewer(
             is_video,
             zoom,
             has_bytes,
+            has_bytes || video_downloadable.as_ref().is_some_and(|d| !d.is_thumbnail),
             bar_entity,
             message_id.clone(),
             metrics,
@@ -371,6 +372,7 @@ fn render_bar(
     position: Option<SharedString>,
     is_video: bool,
     zoom: f32,
+    has_bytes: bool,
     can_save: bool,
     entity: Entity<WhatsAppApp>,
     message_id: String,
@@ -478,9 +480,9 @@ fn render_bar(
             Button::new("viewer-copy")
                 .icon(Icon::new(IconName::Copy))
                 .ghost()
-                .disabled(!can_save)
+                .disabled(!has_bytes)
                 .tooltip("Copy (Ctrl+C)")
-                .when(can_save, |button| button.cursor_pointer())
+                .when(has_bytes, |button| button.cursor_pointer())
                 .on_click(move |_, _window, cx| {
                     copy_entity.update(cx, |app, cx| app.copy_media(&copy_id, cx));
                 }),
@@ -504,9 +506,9 @@ fn render_bar(
             Button::new("viewer-open-external")
                 .icon(Icon::new(IconName::ExternalLink))
                 .ghost()
-                .disabled(!can_save)
+                .disabled(!has_bytes)
                 .tooltip("Open in default app")
-                .when(can_save, |button| button.cursor_pointer())
+                .when(has_bytes, |button| button.cursor_pointer())
                 .on_click(move |_, _window, cx| {
                     open_entity.update(cx, |app, cx| app.open_media_external(&open_id, cx));
                 }),

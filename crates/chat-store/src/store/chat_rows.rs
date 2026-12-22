@@ -136,7 +136,7 @@ fn newest_chat_head(
                 let preview = membership
                     .as_deref()
                     .and_then(|raw| {
-                        serde_json::from_str::<oxidezap_core::GroupMembership>(raw).ok()
+                        serde_json::from_str::<rwhatsapp_core::GroupMembership>(raw).ok()
                     })
                     .map(|event| event.summary())
                     .unwrap_or_else(|| "Group membership changed".to_owned());

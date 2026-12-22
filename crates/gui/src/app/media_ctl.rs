@@ -6,7 +6,7 @@
 use super::notices::Tone;
 use super::*;
 use gpui::AppContext as _;
-use oxidezap_core::AccountId;
+use rwhatsapp_core::AccountId;
 
 use crate::platform::download::DownloadOutcome;
 
@@ -72,7 +72,7 @@ impl WhatsAppApp {
     /// photo it has ever drawn, and a tab does it against a linear memory
     /// with a ceiling. `Chat::release_media` is the arithmetic; what is here
     /// is the judgement, because a viewport is a front end's and belongs
-    /// nowhere near `oxidezap-core`.
+    /// nowhere near `rwhatsapp-core`.
     ///
     /// The judgement is two answers. **Which conversation the reader is in** —
     /// one at a time, and every other one is holding bytes nobody can see, so
@@ -114,7 +114,7 @@ impl WhatsAppApp {
             return;
         }
 
-        let budget = oxidezap_core::RETAINED_MEDIA_BUDGET_BYTES as usize;
+        let budget = rwhatsapp_core::RETAINED_MEDIA_BUDGET_BYTES as usize;
         let retained = self.retained_chat.clone();
         // The rows nothing may take: cloned rather than borrowed because the
         // predicate below runs while `chats` is borrowed mutably.
@@ -1024,7 +1024,7 @@ impl WhatsAppApp {
                 entry.insert(false);
             }
         }
-        if media_type == oxidezap_core::MediaType::Document {
+        if media_type == rwhatsapp_core::MediaType::Document {
             // Skip downloading if the file already exists in the user's Downloads folder
             // (e.g. already downloaded by Official WhatsApp Desktop).
             if self.saved_document_path(&message_id).is_some() {
@@ -1264,11 +1264,7 @@ impl WhatsAppApp {
         }
     }
 
-    /// Save a picture already in hand to the Downloads directory.
-    ///
-    /// Distinct from `download_document`, which fetches first: by the time
-    /// the viewer can show a picture its bytes are local, and re-fetching
-    /// them to save them would cost a round trip for nothing.
+    /// Save the original attachment, fetching it if only a preview is cached.
     pub fn save_media(&mut self, message_id: &str, cx: &mut Context<Self>) {
         let Some(media) = self
             .selected_chat_data()
@@ -1279,21 +1275,55 @@ impl WhatsAppApp {
                     .cloned()
             })
             .and_then(|message| message.media)
-            .filter(|media| !media.data.is_empty())
         else {
-            warn!("nothing to save for {message_id}");
             return;
         };
-
-        let file_name = media
-            .file_name
-            .clone()
-            .unwrap_or_else(|| default_media_name(message_id, &media.mime_type));
-        let data = Arc::clone(&media.data);
+        let pending = if media.data_is_preview || media.data.is_empty() {
+            let Some(source) = media.downloadable.filter(|d| !d.is_thumbnail) else {
+                return;
+            };
+            let Some(client) = &self.client else {
+                self.notify_user(
+                    crate::tr!(NothingToSaveThisFileCouldNotBeRead).to_string(),
+                    Tone::Problem,
+                    cx,
+                );
+                return;
+            };
+            Some(client.download_downloadable_media(source))
+        } else {
+            None
+        };
         let id = message_id.to_string();
         let account = MediaAccount::capture(self);
 
         cx.spawn(async move |entity: WeakEntity<Self>, cx| {
+            let data = if let Some(rx) = pending {
+                let result = download_with_timeout(rx).await;
+                if !entity
+                    .update(cx, |app, _| account.is_current(app))
+                    .unwrap_or(false)
+                {
+                    return;
+                }
+                match result {
+                    Ok(bytes) if !bytes.is_empty() => bytes,
+                    _ => {
+                        let _ = entity.update(cx, |app, cx| {
+                            app.notify_user(
+                                crate::tr!(NothingToSaveThisFileCouldNotBeRead).to_string(),
+                                Tone::Problem,
+                                cx,
+                            );
+                        });
+                        return;
+                    }
+                }
+            } else {
+                media.data
+            };
+            let file_name =
+                viewer_filename(&id, media.file_name.as_deref(), &media.mime_type, &data);
             let (text, tone) = match hand_to_user(cx, file_name.clone(), data).await {
                 Ok(outcome) => {
                     info!("Media {id} handed off: {outcome:?}");
@@ -1333,7 +1363,7 @@ impl WhatsAppApp {
             return;
         };
 
-        let is_image = media.media_type == oxidezap_core::MediaType::Image;
+        let is_image = media.media_type == rwhatsapp_core::MediaType::Image;
         let file_name = media
             .file_name
             .clone()
@@ -1566,7 +1596,7 @@ impl WhatsAppApp {
             }
         }
 
-        if media.media_type == oxidezap_core::MediaType::Sticker
+        if media.media_type == rwhatsapp_core::MediaType::Sticker
             && !media.data_is_preview
             && mime_to_image_format(&media.mime_type) == Some(gpui::ImageFormat::Webp)
             && !self.sticker_payload_is_valid(message_id, media)
@@ -2108,6 +2138,26 @@ fn media_account_scope_matches(
         && (expected_lid.is_empty() || expected_lid == current_lid)
 }
 
+fn viewer_filename(id: &str, name: Option<&str>, mime: &str, bytes: &[u8]) -> String {
+    let format = match image::guess_format(bytes) {
+        Ok(format) => format.to_mime_type(),
+        _ if bytes.get(4..8) == Some(b"ftyp") => "video/mp4",
+        _ if bytes.starts_with(b"\x1a\x45\xdf\xa3") => "video/webm",
+        _ => mime,
+    };
+    let fallback = default_media_name(id, &format.to_ascii_lowercase());
+    let Some(name) = name.map(str::trim).filter(|s| !s.is_empty()) else {
+        return fallback;
+    };
+    let ext = fallback.rsplit('.').next().unwrap_or("bin");
+    let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+    if stem.is_empty() {
+        fallback
+    } else {
+        format!("{stem}.{ext}")
+    }
+}
+
 fn media_save_notice(
     outcome: &crate::platform::download::DownloadOutcome,
     file_name: &str,
@@ -2176,7 +2226,7 @@ async fn refresh_expired_media(
         cx.background_spawn(async move {
             let reply = super::desktop::execute(
                 account_id,
-                oxidezap_ipc::wire::request::ClientRequest::DownloadMedia {
+                rwhatsapp_ipc::wire::request::ClientRequest::DownloadMedia {
                     refresh_expired: true,
                     preview_only: false,
                     chat_jid,
@@ -2185,7 +2235,7 @@ async fn refresh_expired_media(
                 },
                 None,
             );
-            let oxidezap_ipc::wire::response::DaemonResponse::MediaDownloaded {
+            let rwhatsapp_ipc::wire::response::DaemonResponse::MediaDownloaded {
                 local_path, ..
             } = reply?
             else {
@@ -2208,6 +2258,24 @@ async fn refresh_expired_media(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn viewer_filename_prefers_original_bytes() {
+        assert_eq!(
+            viewer_filename("1", Some("photo.enc"), "image/jpeg", b"\x89PNG\r\n\x1a\n"),
+            "photo.png"
+        );
+        assert_eq!(
+            viewer_filename(
+                "2",
+                Some("clip"),
+                "application/octet-stream",
+                b"\0\0\0\x18ftypisom"
+            ),
+            "clip.mp4"
+        );
+        assert!(viewer_filename("3", Some(""), "image/jpeg", &[]).ends_with(".jpg"));
+    }
 
     #[test]
     fn expired_cdn_detector_matches_403_and_rejections() {
@@ -2380,7 +2448,7 @@ mod tests {
             // Budget eviction inside the visible conversation must not start
             // a cache-read/eviction loop on each subsequent repaint.
             let payload = Arc::new(vec![0; 512 * 1024]);
-            let count = oxidezap_core::RETAINED_MEDIA_BUDGET_BYTES as usize / payload.len() + 1;
+            let count = rwhatsapp_core::RETAINED_MEDIA_BUDGET_BYTES as usize / payload.len() + 1;
             let mut chat = Chat::new(jid.into());
             app.channel_preview_attempts.clear();
             for i in 0..count {

@@ -176,7 +176,7 @@ mod imp {
         #[test]
         fn the_theme_is_replaced_rather_than_overwritten() {
             let dir = std::env::temp_dir().join(format!(
-                "oxidezap-theme-{}-{:?}",
+                "rwhatsapp-theme-{}-{:?}",
                 std::process::id(),
                 std::thread::current().id()
             ));
@@ -201,7 +201,7 @@ mod imp {
     /// Namespaced, because a page shares its origin's storage with anything
     /// else served from it — which on a Pages deployment is every other
     /// project the same account publishes.
-    const KEY: &str = "oxidezap.theme";
+    const KEY: &str = "rwhatsapp.theme";
 
     /// The browser's own per-origin store, if this page is allowed one.
     ///

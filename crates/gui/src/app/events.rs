@@ -152,7 +152,7 @@ impl WhatsAppApp {
             // Metadata can arrive after newer readiness through the publisher.
             UiEvent::AvatarsResolved { resolutions } => {
                 for resolution in resolutions {
-                    if let oxidezap_core::AvatarOutcome::Found { picture_id, .. } =
+                    if let rwhatsapp_core::AvatarOutcome::Found { picture_id, .. } =
                         resolution.outcome
                         && let Some(chat) = self.find_chat_mut(&resolution.jid)
                     {
@@ -216,7 +216,7 @@ impl WhatsAppApp {
                         data: code,
                         png_bytes: Arc::new(png_bytes),
                     })
-                    .map(|qr| Issued::new(qr, timeout_secs, oxidezap_core::time::now_utc()))
+                    .map(|qr| Issued::new(qr, timeout_secs, rwhatsapp_core::time::now_utc()))
                     .or(previous);
                 self.app_state = AppState::WaitingForPairing {
                     qr_code: cached_qr,
@@ -237,7 +237,7 @@ impl WhatsAppApp {
                     pair_code: Some(Issued::new(
                         code,
                         timeout_secs,
-                        oxidezap_core::time::now_utc(),
+                        rwhatsapp_core::time::now_utc(),
                     )),
                 };
                 self.ensure_heartbeat(cx);
@@ -275,7 +275,7 @@ impl WhatsAppApp {
                 cx.notify();
             }
             UiEvent::Error(msg) | UiEvent::SessionResyncRequired(msg) => {
-                self.connection_ended(oxidezap_core::Fault::unreachable(msg), cx);
+                self.connection_ended(rwhatsapp_core::Fault::unreachable(msg), cx);
             }
             UiEvent::MessageReceived {
                 chat_jid,
@@ -641,9 +641,9 @@ mod avatar_tests {
             );
             app.handle_event(
                 UiEvent::AvatarsResolved {
-                    resolutions: vec![oxidezap_core::AvatarResolution {
+                    resolutions: vec![rwhatsapp_core::AvatarResolution {
                         jid: jid.into(),
-                        outcome: oxidezap_core::AvatarOutcome::NotFound,
+                        outcome: rwhatsapp_core::AvatarOutcome::NotFound,
                     }],
                 },
                 cx,

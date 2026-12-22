@@ -11,10 +11,10 @@ The unmodified font is downloaded from
 Its SHA-256 is
 `72a635cb3d2f3524c51620cdde406b217204e8a6a06c6a096ff8ed4b5fd6e27b`.
 
-The checked-in `OxideZapEmoji.ttf` stores the original PNG artwork in sbix
+The checked-in `RWhatsappEmoji.ttf` stores the original PNG artwork in sbix
 instead of CBDT/CBLC. CoreText does not support the source bitmap format;
 Swash and DirectWrite also support sbix. Empty TrueType outline tables allow
-CoreText to load the bitmap face. The custom family name `OxideZap Emoji`
+CoreText to load the bitmap face. The custom family name `RWhatsapp Emoji`
 avoids collisions with installed Noto versions and names the modified font.
 An empty Latin `m` glyph supplies the width metric GPUI requires when resolving
 a primary font. Ordinary message text continues to use the UI family.
@@ -26,7 +26,7 @@ To regenerate, install `fonttools==4.46.0` in a temporary Python environment,
 download the source above, and run:
 
 ```sh
-python3 make-font.py /path/to/NotoColorEmoji.ttf OxideZapEmoji.ttf
+python3 make-font.py /path/to/NotoColorEmoji.ttf RWhatsappEmoji.ttf
 ```
 
 Output SHA-256:
@@ -37,4 +37,4 @@ It is never embedded in WASM. The desktop binary embeds the same bytes. Native r
 bundle also carry the accompanying copyright and OFL notice as a readable file.
 The GUI font tests reproduce a fontless environment, check multi-codepoint
 sequences, and verify that rasterization produces colored pixels. Optional
-`OXIDEZAP_EMOJI_PREVIEW=/tmp/emoji.png` exports their sample strip.
+`RWHATSAPP_EMOJI_PREVIEW=/tmp/emoji.png` exports their sample strip.

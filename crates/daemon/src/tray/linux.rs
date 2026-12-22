@@ -50,11 +50,11 @@ impl KsniTray for Item {
 
     fn id(&self) -> String {
         // Stable across restarts so the host can keep the icon's position.
-        "oxidezap".into()
+        "rwhatsapp".into()
     }
 
     fn title(&self) -> String {
-        "oxidezap".into()
+        "rwhatsapp".into()
     }
 
     /// Named from the icon theme rather than shipping pixels: a themed name
@@ -256,7 +256,7 @@ mod tests {
         assert_eq!(offline.icon_name(), "user-offline");
         assert_eq!(offline.status(), Status::Active);
         assert_eq!(offline.tool_tip().description, "Disconnected");
-        assert_eq!(offline.tool_tip().title, "oxidezap");
+        assert_eq!(offline.tool_tip().title, "rwhatsapp");
     }
 
     /// The number itself has nowhere on the icon to live: SNI carries no
@@ -264,8 +264,8 @@ mod tests {
     /// the description, since a host may render only the first line.
     #[test]
     fn the_tooltip_carries_the_count() {
-        assert_eq!(item(true, 0).tool_tip().title, "oxidezap");
-        assert_eq!(item(true, 1).tool_tip().title, "oxidezap (1)");
+        assert_eq!(item(true, 0).tool_tip().title, "rwhatsapp");
+        assert_eq!(item(true, 1).tool_tip().title, "rwhatsapp (1)");
         assert_eq!(item(true, 1).tool_tip().description, "1 unread message");
         assert_eq!(item(true, 4).tool_tip().description, "4 unread messages");
         assert_eq!(

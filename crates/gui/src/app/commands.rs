@@ -108,7 +108,7 @@ impl WhatsAppApp {
             .find_chat(&jid)
             .and_then(|chat| chat.messages.iter().find(|m| m.id == message_id))
             .and_then(|m| m.media.as_ref())
-            .filter(|m| m.media_type == oxidezap_core::MediaType::Video)
+            .filter(|m| m.media_type == rwhatsapp_core::MediaType::Video)
             .and_then(|m| m.downloadable.clone());
         if let Some(downloadable) = video {
             self.toggle_video(message_id.to_string(), downloadable, cx);

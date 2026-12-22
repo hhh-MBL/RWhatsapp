@@ -45,7 +45,7 @@ use crate::responsive::ResponsiveLayout;
 use crate::theme::{ActiveProductTheme as _, Metrics};
 use crate::utils::format_time_local;
 use crate::video::VideoPlayerState;
-use oxidezap_core::ChatMessage;
+use rwhatsapp_core::ChatMessage;
 
 /// Everything one bubble needs, gathered by the list.
 pub struct BubbleProps {
@@ -141,11 +141,11 @@ pub fn render_message_bubble(
         let time: SharedString = format_time_local(&message.timestamp).into();
         let row = div().w_full().flex().pt(metrics.bubble_gap_authored());
         let row = match notice {
-            oxidezap_core::SystemNotice::Call(record) if record.is_outgoing => row.justify_end(),
-            oxidezap_core::SystemNotice::Call(_) => row.justify_start(),
+            rwhatsapp_core::SystemNotice::Call(record) if record.is_outgoing => row.justify_end(),
+            rwhatsapp_core::SystemNotice::Call(_) => row.justify_start(),
             _ => row.justify_center(),
         };
-        let peer_jid = if matches!(notice, oxidezap_core::SystemNotice::Call(_)) {
+        let peer_jid = if matches!(notice, rwhatsapp_core::SystemNotice::Call(_)) {
             props.chat_jid.to_string()
         } else {
             message.sender.clone()
@@ -172,10 +172,10 @@ pub fn render_message_bubble(
         if props.is_group
             && matches!(
                 s,
-                oxidezap_core::MessageStatus::Read | oxidezap_core::MessageStatus::Played
+                rwhatsapp_core::MessageStatus::Read | rwhatsapp_core::MessageStatus::Played
             )
         {
-            oxidezap_core::MessageStatus::Delivered
+            rwhatsapp_core::MessageStatus::Delivered
         } else {
             s
         }
@@ -184,10 +184,10 @@ pub fn render_message_bubble(
         && message.is_from_me
         && matches!(
             message.status,
-            oxidezap_core::MessageStatus::Read | oxidezap_core::MessageStatus::Played
+            rwhatsapp_core::MessageStatus::Read | rwhatsapp_core::MessageStatus::Played
         )
     {
-        oxidezap_core::MessageStatus::Delivered
+        rwhatsapp_core::MessageStatus::Delivered
     } else {
         message.status
     };
@@ -220,14 +220,14 @@ pub fn render_message_bubble(
     let is_standalone_sticker = message
         .media
         .as_ref()
-        .is_some_and(|m| m.media_type == oxidezap_core::MediaType::Sticker)
+        .is_some_and(|m| m.media_type == rwhatsapp_core::MediaType::Sticker)
         && content.is_empty()
         && message.poll.is_none()
         && message.quoted.is_none();
     let is_standalone_video_note = message
         .media
         .as_ref()
-        .is_some_and(|m| m.media_type == oxidezap_core::MediaType::Video && m.is_video_note)
+        .is_some_and(|m| m.media_type == rwhatsapp_core::MediaType::Video && m.is_video_note)
         && content.is_empty()
         && message.poll.is_none()
         && message.quoted.is_none();
@@ -242,9 +242,9 @@ pub fn render_message_bubble(
     let is_overlay_meta = message.media.as_ref().is_some_and(|m| {
         matches!(
             m.media_type,
-            oxidezap_core::MediaType::Image
-                | oxidezap_core::MediaType::Video
-                | oxidezap_core::MediaType::Sticker
+            rwhatsapp_core::MediaType::Image
+                | rwhatsapp_core::MediaType::Video
+                | rwhatsapp_core::MediaType::Sticker
         )
     }) && !is_sealed_view_once
         && content.is_empty()
@@ -257,7 +257,7 @@ pub fn render_message_bubble(
             !(m.is_view_once && !props.view_once_revealed)
                 && matches!(
                     m.media_type,
-                    oxidezap_core::MediaType::Image | oxidezap_core::MediaType::Video
+                    rwhatsapp_core::MediaType::Image | rwhatsapp_core::MediaType::Video
                 )
         })
         .map(|m| {
@@ -891,7 +891,7 @@ pub fn render_message_bubble(
                 menu
             };
             #[cfg(windows)]
-            let menu = if menu_message.media.as_ref().is_some_and(|m| matches!(m.media_type, oxidezap_core::MediaType::Audio)) {
+            let menu = if menu_message.media.as_ref().is_some_and(|m| matches!(m.media_type, rwhatsapp_core::MediaType::Audio)) {
                 let entity = ctx_entity.clone();
                 let jid = ctx_jid.clone();
                 let id = ctx_msg_id.clone();
@@ -1011,7 +1011,7 @@ pub fn render_message_bubble(
 #[allow(clippy::too_many_arguments)]
 fn render_meta(
     time: SharedString,
-    status: Option<oxidezap_core::MessageStatus>,
+    status: Option<rwhatsapp_core::MessageStatus>,
     is_from_me: bool,
     on_scrim: bool,
     edited: bool,
@@ -1076,7 +1076,7 @@ fn render_meta(
 }
 
 fn render_special_card(
-    card: &oxidezap_core::MessageCard,
+    card: &rwhatsapp_core::MessageCard,
     chat_jid: SharedString,
     message_id: String,
     experimental_view_once: bool,
@@ -1085,7 +1085,7 @@ fn render_special_card(
     metrics: Metrics,
     cx: &App,
 ) -> impl IntoElement + use<> {
-    use oxidezap_core::MessageCardKind;
+    use rwhatsapp_core::MessageCardKind;
     let is_view_once = card.kind == MessageCardKind::ViewOnce;
     let icon = match card.kind {
         MessageCardKind::Contact => Icon::new(ProductIcon::AddPerson),
@@ -1190,7 +1190,7 @@ fn render_special_card(
 }
 
 fn render_link_preview(
-    lp: &oxidezap_core::LinkPreview,
+    lp: &rwhatsapp_core::LinkPreview,
     message_id: &str,
     metrics: Metrics,
     cx: &App,

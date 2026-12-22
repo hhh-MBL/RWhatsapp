@@ -10,7 +10,7 @@
       content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=0"
     />
     <meta name="color-scheme" content="dark light" />
-    <title>oxidezap</title>
+    <title>rwhatsapp</title>
 
     <!-- ICO contains native 16/32/48 px frames. Trunk hashes its URL and
          applies the deployment prefix; copied PNGs stay document-relative. -->
@@ -62,7 +62,7 @@
     <link
       data-trunk
       rel="copy-file"
-      href="../crates/gui/assets/fonts/noto-color-emoji/OxideZapEmoji.ttf"
+      href="../crates/gui/assets/fonts/noto-color-emoji/RWhatsappEmoji.ttf"
     />
     <link data-trunk rel="copy-file" href="../crates/gui/assets/fonts/noto-color-emoji/NotoColorEmoji-OFL.txt" />
     <!-- Preload the emoji font so the browser downloads it in parallel with
@@ -71,7 +71,7 @@
          in `crates/gui/src/platform/fonts.rs`. -->
     <link
       rel="preload"
-      href="OxideZapEmoji.ttf"
+      href="RWhatsappEmoji.ttf"
       as="fetch"
       crossorigin="anonymous"
     />
@@ -153,7 +153,7 @@
       data-trunk
       rel="rust"
       href="../crates/gui/Cargo.toml"
-      data-bin="oxidezap"
+      data-bin="rwhatsapp"
       data-bindgen-target="web"
       data-integrity="none"
       data-wasm-opt="z"
@@ -246,7 +246,7 @@
   </head>
   <body>
     <div id="loading">
-      <h1>oxidezap</h1>
+      <h1>rwhatsapp</h1>
       <p>Starting the window…</p>
       <p>
         Loading a few megabytes of WebAssembly. This page runs the whole
@@ -254,7 +254,7 @@
         under your account and nobody else's.
       </p>
       <p>
-        It can talk to <code>oxidezapd</code> on your own machine instead,
+        It can talk to <code>rwhatsapp-daemon</code> on your own machine instead,
         which is worth preferring: a desktop daemon holds calls, survives the
         tab, and keeps your keys out of a browser's storage. Point this page
         at one with <code>#daemon=ws://…</code> — after a <code>#</code>, so

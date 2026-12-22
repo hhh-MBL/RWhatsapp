@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use oxidezap_plugin::{
+use rwhatsapp_plugin::{
     Action, Caps, Declared, Event, Kinds, Outcome, Setup, Which, now_ms, plugin, ui,
 };
 use serde::{Deserialize, Serialize};
@@ -74,12 +74,12 @@ fn setup(p: Setup) -> impl Declared {
         .subscribe(Kinds::NONE)
         .capabilities(Caps::UI | Caps::STORAGE | Caps::TIMERS | Caps::SEND);
     draw(&read_queue(), "");
-    oxidezap_plugin::after(100, TICK);
+    rwhatsapp_plugin::after(100, TICK);
     declared
 }
 
 fn read_queue() -> Result<Queue, &'static str> {
-    let stored = oxidezap_plugin::get::<MAX_QUEUE_BYTES>(STORE);
+    let stored = rwhatsapp_plugin::get::<MAX_QUEUE_BYTES>(STORE);
     let Some(raw) = stored.whole().filter(|_| !stored.refused()) else {
         return if stored.refused() || stored.present() {
             Err("The schedule could not be read.")
@@ -99,9 +99,9 @@ fn save(queue: &Queue, durable: bool) -> Result<(), &'static str> {
         return Err("The schedule is past its storage limit.");
     }
     let outcome = if durable {
-        oxidezap_plugin::set_durable(STORE, &raw)
+        rwhatsapp_plugin::set_durable(STORE, &raw)
     } else {
-        oxidezap_plugin::set(STORE, &raw)
+        rwhatsapp_plugin::set(STORE, &raw)
     };
     match outcome {
         Outcome::Accepted => Ok(()),
@@ -331,7 +331,7 @@ fn tick(queue: &mut Queue) -> Result<bool, &'static str> {
         return Err(error);
     }
     let job = &queue.jobs[index];
-    match oxidezap_plugin::send_text(&job.jid, &job.text) {
+    match rwhatsapp_plugin::send_text(&job.jid, &job.text) {
         Outcome::Accepted => {
             const DAY_MS: i64 = 86_400_000;
             if queue.jobs[index].repeat_daily {
@@ -377,7 +377,7 @@ fn handle(event: &Event) {
                 Ok(Err(error)) => draw(&read_queue(), error),
                 _ => {}
             }
-            oxidezap_plugin::after(POLL_MS, TICK);
+            rwhatsapp_plugin::after(POLL_MS, TICK);
         }
         _ => {}
     }
@@ -465,7 +465,7 @@ fn draw(queue: &Result<Queue, &'static str>, notice: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use oxidezap_plugin::{
+    use rwhatsapp_plugin::{
         abi,
         testing::{Event as In, Host},
     };
@@ -598,7 +598,7 @@ mod tests {
             .find(|node| node.slot == ui::slot::COMPOSER)
             .expect("composer root");
         assert!(composer.children.iter().any(|node| node.kind
-            == oxidezap_plugin::abi::ui::kind::DATE_TIME
+            == rwhatsapp_plugin::abi::ui::kind::DATE_TIME
             && node.id == "when"));
 
         host.set_now_ms(1_000);

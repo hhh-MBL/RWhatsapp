@@ -15,7 +15,7 @@ use crate::app::WhatsAppApp;
 use crate::components::avatar::Presence;
 use crate::responsive::ResponsiveLayout;
 use crate::theme::Metrics;
-use oxidezap_core::{Availability, Chat, GroupRoster, TypingSummary};
+use rwhatsapp_core::{Availability, Chat, GroupRoster, TypingSummary};
 
 use super::{Avatar, ProductIcon, parts};
 
@@ -513,7 +513,7 @@ fn render_overflow_menu(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use oxidezap_core::{ComposingKind, GroupMember, Typist};
+    use rwhatsapp_core::{ComposingKind, GroupMember, Typist};
 
     /// A roster as the daemon answers one: `named` people with names, the
     /// rest addresses nobody has ever put a name to.

@@ -18,7 +18,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use oxidezap_plugin_abi as abi;
+use rwhatsapp_plugin_abi as abi;
 
 use crate::store::Backing;
 
@@ -285,7 +285,7 @@ impl Approvals {
 mod tests {
     use super::*;
     use crate::store::Files;
-    use oxidezap_plugin_abi as abi;
+    use rwhatsapp_plugin_abi as abi;
     use std::path::{Path, PathBuf};
 
     /// The store these tests are about: files in a directory of their own.
@@ -298,7 +298,7 @@ mod tests {
     impl TempDir {
         fn new(tag: &str) -> Self {
             let path = std::env::temp_dir().join(format!(
-                "oxidezap-approvals-{tag}-{}-{:?}",
+                "rwhatsapp-approvals-{tag}-{}-{:?}",
                 std::process::id(),
                 std::thread::current().id()
             ));

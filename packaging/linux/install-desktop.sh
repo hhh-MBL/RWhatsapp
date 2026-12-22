@@ -25,13 +25,13 @@ if ! printf '%s' "$archive_dir" | iconv -f UTF-8 -t UTF-16BE >/dev/null 2>&1; th
     printf 'Archive path must be valid UTF-8\n' >&2
     exit 1
 fi
-for binary in oxidezap oxidezapd oxidezap-cli; do
+for binary in rwhatsapp rwhatsapp-daemon rwhatsapp-cli; do
     if [ ! -x "$archive_dir/$binary" ]; then
         printf 'Missing executable beside this installer: %s\n' "$binary" >&2
         exit 1
     fi
 done
-app_id=org.oxidezap.client.local
+app_id=org.rwhatsapp.client.local
 data_dir=${XDG_DATA_HOME:-"$HOME/.local/share"}
 case "$data_dir" in
     /*) ;;
@@ -39,18 +39,18 @@ case "$data_dir" in
 esac
 # Desktop entries have two escaping layers: entry values, then Exec quoting.
 # shellcheck disable=SC2016 # the sed expressions match a literal $ and backquote.
-exec_path=$(printf '%s' "$archive_dir/oxidezap" | sed \
+exec_path=$(printf '%s' "$archive_dir/rwhatsapp" | sed \
     -e 's/\\/\\\\\\\\/g' -e 's/"/\\\\"/g' -e 's/`/\\\\`/g' -e 's/\$/\\\\$/g')
 
 mkdir -p "$data_dir/applications" "$data_dir/icons"
 # Install the organization PNG in the unthemed icon search directory.
 cp "$archive_dir/$app_id.png" "$data_dir/icons/$app_id.png"
 {
-    printf '[Desktop Entry]\nType=Application\nName=OxideZap\nComment=WhatsApp client\n'
+    printf '[Desktop Entry]\nType=Application\nName=RWhatsapp\nComment=WhatsApp client\n'
     printf 'Exec="%s" %%u\nIcon=%s\nStartupWMClass=%s\n' "$exec_path" "$app_id" "$app_id"
     printf 'Terminal=false\nCategories=Network;InstantMessaging;\nStartupNotify=true\nMimeType=x-scheme-handler/whatsapp;\n'
 } > "$data_dir/applications/$app_id.desktop"
 if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$data_dir/applications" || true
 fi
-printf 'Installed the OxideZap launcher. Keep this archive at %s\n' "$archive_dir"
+printf 'Installed the RWhatsapp launcher. Keep this archive at %s\n' "$archive_dir"

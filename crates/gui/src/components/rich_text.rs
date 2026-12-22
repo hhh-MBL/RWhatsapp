@@ -2,7 +2,7 @@
 //!
 //! WhatsApp's markup (`*bold*`, `_italic_`, `~strike~`, `` `code` ``) is
 //! formatting on every other client, so a message that shows the markers is
-//! showing its working. The rules live in [`oxidezap_core::parse_rich_text`],
+//! showing its working. The rules live in [`rwhatsapp_core::parse_rich_text`],
 //! which is where they belong — they are a property of the text and not of a
 //! bubble — and this is the one place that turns the parsed spans into
 //! something GPUI paints.
@@ -23,7 +23,7 @@ use gpui_component::ActiveTheme as _;
 use crate::components::rich_text_selection::{MessageSelection, SelectableRichText};
 use crate::theme::ActiveProductTheme as _;
 
-use oxidezap_core::{Emphasis, LinkSpan, find_links_in, parse_rich_text};
+use rwhatsapp_core::{Emphasis, LinkSpan, find_links_in, parse_rich_text};
 
 /// One message's text, parsed once.
 ///
@@ -109,14 +109,14 @@ impl BubbleText {
 
     /// Parse every displayed text field once, when a timeline is rebuilt.
     #[allow(dead_code)]
-    pub fn of_message(message: &oxidezap_core::ChatMessage) -> Self {
+    pub fn of_message(message: &rwhatsapp_core::ChatMessage) -> Self {
         Self::of_message_with_mentions(message, &[])
     }
 
     /// Parse every displayed text field once using `mention_names` for
     /// multi-word `@mention` spans.
     pub fn of_message_with_mentions(
-        message: &oxidezap_core::ChatMessage,
+        message: &rwhatsapp_core::ChatMessage,
         mention_names: &[String],
     ) -> Self {
         if message.revoked {
@@ -1027,7 +1027,7 @@ mod tests {
     /// The first number is what a frame cost while `render_rich_text` parsed
     /// its source — every visible bubble, every frame. The second is what the
     /// same frame costs against [`BubbleText`], which the timeline resolved
-    /// when it built the rows. `cargo test -p oxidezap-gui -- --ignored
+    /// when it built the rows. `cargo test -p rwhatsapp-gui -- --ignored
     /// --nocapture per_frame_text_costs`
     #[test]
     #[ignore = "a measurement, not an assertion"]
@@ -1045,7 +1045,7 @@ mod tests {
             let mut runs = 0;
             for _ in 0..FRAMES {
                 for _ in 0..BUBBLES {
-                    runs += oxidezap_core::parse_rich_text(source).runs().len();
+                    runs += rwhatsapp_core::parse_rich_text(source).runs().len();
                 }
             }
             let parsing = started.elapsed();
@@ -1108,8 +1108,8 @@ mod tests {
             ]
         );
         let link_text = "see https://example.com/@user and @all!";
-        let rich = oxidezap_core::parse_rich_text(link_text);
-        let links = oxidezap_core::find_links_in(&rich);
+        let rich = rwhatsapp_core::parse_rich_text(link_text);
+        let links = rwhatsapp_core::find_links_in(&rich);
         let ranges = super::find_mentions(&rich.text, &links, &[]);
         let hits: Vec<&str> = ranges.into_iter().map(|r| &rich.text[r]).collect();
         assert_eq!(hits, vec!["@all"]);

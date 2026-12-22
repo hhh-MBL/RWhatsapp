@@ -6,7 +6,7 @@ use std::{
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use oxidezap_core::{DownloadableMedia, PickerSticker};
+use rwhatsapp_core::{DownloadableMedia, PickerSticker};
 use whatsapp_rust::{
     AppStateResyncMode, WAPatchName,
     wacore::{

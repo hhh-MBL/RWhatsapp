@@ -70,7 +70,7 @@ fn unschedule(target_id: &str) -> wa::Message {
     constructed
 }
 
-async fn only_row(chat_store: &ChatStore) -> oxidezap_chat_store::StoredMessage {
+async fn only_row(chat_store: &ChatStore) -> rwhatsapp_chat_store::StoredMessage {
     let rows = chat_store.messages(&jid(PEER), None, 10).await.unwrap();
     assert_eq!(rows.len(), 1, "rows: {rows:?}");
     rows.into_iter().next().unwrap()
@@ -529,14 +529,14 @@ async fn startup_repair_of_a_counted_unknown_envelope_drops_its_badge() {
         .run(|conn| {
             diesel::sql_query("UPDATE messages SET kind = 'unknown' WHERE msg_id = 'SCHED1'")
                 .execute(conn)
-                .map_err(oxidezap_chat_store::db_err)?;
+                .map_err(rwhatsapp_chat_store::db_err)?;
             diesel::sql_query("UPDATE chats SET unread_count = 1 WHERE jid = ?")
                 .bind::<diesel::sql_types::Text, _>(PEER)
                 .execute(conn)
-                .map_err(oxidezap_chat_store::db_err)?;
+                .map_err(rwhatsapp_chat_store::db_err)?;
             diesel::sql_query("DELETE FROM chat_store_meta WHERE key = 'message_kind_classifier'")
                 .execute(conn)
-                .map_err(oxidezap_chat_store::db_err)?;
+                .map_err(rwhatsapp_chat_store::db_err)?;
             Ok::<(), wacore::store::error::StoreError>(())
         })
         .await

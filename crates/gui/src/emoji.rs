@@ -5,7 +5,7 @@ use std::ops::Range;
 use gpui_component::input::{InlineToken, InputContent};
 use unicode_segmentation::UnicodeSegmentation as _;
 
-pub(crate) const FAMILY: &str = "OxideZap Emoji";
+pub(crate) const FAMILY: &str = "RWhatsapp Emoji";
 /// Match the bundled artwork, rather than offering newer, unsupported glyphs.
 pub(crate) const VERSION: emojis::EmojiVersion = emojis::EmojiVersion::new(17, 0);
 

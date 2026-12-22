@@ -1,7 +1,7 @@
 #[path = "support/response_cases.rs"]
 mod cases;
 
-use oxidezap_wire::{ResponseEnvelope, ResponseResult};
+use rwhatsapp_wire::{ResponseEnvelope, ResponseResult};
 use serde_json::{Value, json};
 
 fn compare(frame: &[u8]) {

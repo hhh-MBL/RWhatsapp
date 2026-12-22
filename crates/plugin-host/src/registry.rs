@@ -9,8 +9,8 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use oxidezap_core::{PluginNode, PluginRoot, PluginSlot, PluginSurface, PluginWidget};
-use oxidezap_plugin_abi as abi;
+use rwhatsapp_core::{PluginNode, PluginRoot, PluginSlot, PluginSurface, PluginWidget};
+use rwhatsapp_plugin_abi as abi;
 
 use crate::approvals::Approvals;
 
@@ -327,7 +327,7 @@ fn describe(caps: i64) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use oxidezap_core::{PluginNode, PluginSlot, PluginWidget};
+    use rwhatsapp_core::{PluginNode, PluginSlot, PluginWidget};
 
     fn recorder() -> (Registry, Arc<Mutex<Vec<Vec<PluginSurface>>>>) {
         let log: Arc<Mutex<Vec<Vec<PluginSurface>>>> = Arc::new(Mutex::new(Vec::new()));

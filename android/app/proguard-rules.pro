@@ -1,0 +1,3 @@
+-keep class uniffi.rwhatsapp_android_ffi.** { *; }
+-keep class com.sun.jna.** { *; }
+-dontwarn com.sun.jna.**

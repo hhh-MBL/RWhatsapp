@@ -34,7 +34,7 @@ pub(super) enum Stopped {
     /// What was captured, and which recording it belongs to.
     Captured {
         target: RecordingTarget,
-        recording: oxidezap_audio::Recording,
+        recording: rwhatsapp_audio::Recording,
         epoch: usize,
     },
 }
@@ -102,7 +102,7 @@ impl Recorder {
         // Refused where nothing can come of it. The composer already draws
         // the microphone disabled there, so this is the keyboard route and
         // anything else that reaches the action directly.
-        if !oxidezap_audio::can_record() {
+        if !rwhatsapp_audio::can_record() {
             warn!("this build cannot record a voice note");
             return Err(crate::tr!(VoiceMessagesCannotBeRecordedInThisBrowserNotice).to_string());
         }
@@ -287,7 +287,7 @@ impl WhatsAppApp {
             // No notify: what the microphone being open changes on screen is
             // the composer's panel, and the composer was told directly.
             Ok(()) => {
-                oxidezap_audio::play_ui_sound(oxidezap_audio::UiSound::VoiceRecordStart);
+                rwhatsapp_audio::play_ui_sound(rwhatsapp_audio::UiSound::VoiceRecordStart);
                 info!("PTT recording started");
             }
             Err(reason) => self.notify_user(reason, crate::app::notices::Tone::Problem, cx),
@@ -316,7 +316,7 @@ impl WhatsAppApp {
             warn!("Not recording");
             return;
         }
-        oxidezap_audio::play_ui_sound(oxidezap_audio::UiSound::VoiceRecordStop);
+        rwhatsapp_audio::play_ui_sound(rwhatsapp_audio::UiSound::VoiceRecordStop);
 
         let composer = self.input_area.clone();
         let (RecordingTarget { jid, reply }, recording, epoch) = match self
@@ -390,12 +390,12 @@ impl WhatsAppApp {
     /// under a second long.
     async fn finish(
         cx: &mut gpui::AsyncApp,
-        recording: oxidezap_audio::Recording,
+        recording: rwhatsapp_audio::Recording,
     ) -> Result<(Vec<u8>, Vec<u8>, u32), String> {
         use gpui::AppContext as _;
 
         let (bytes, waveform, duration_secs) = match recording {
-            oxidezap_audio::Recording::Samples(captured) => {
+            rwhatsapp_audio::Recording::Samples(captured) => {
                 cx.background_spawn(async move {
                     let prepared = captured.prepare();
                     encode_to_opus_ogg(&prepared)
@@ -404,7 +404,7 @@ impl WhatsAppApp {
                 })
                 .await?
             }
-            oxidezap_audio::Recording::Pending {
+            rwhatsapp_audio::Recording::Pending {
                 captured,
                 prepared,
                 note,

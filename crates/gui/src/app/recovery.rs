@@ -14,7 +14,7 @@
 //! countdown says exactly which entity it needs, and it is not this one.
 
 use gpui::{App, Context, Task, WeakEntity};
-use oxidezap_core::{Fault, Recovery};
+use rwhatsapp_core::{Fault, Recovery};
 
 use super::*;
 
@@ -51,7 +51,7 @@ impl Recovering {
     /// Seconds until the automatic retry, or `None` when none is scheduled.
     pub(super) fn countdown_secs(&self) -> Option<u64> {
         self.retry_at.map(|at| {
-            let now = oxidezap_core::time::now_utc();
+            let now = rwhatsapp_core::time::now_utc();
             (at - now).num_seconds().max(0) as u64
         })
     }
@@ -100,7 +100,7 @@ impl Recovering {
             return;
         }
         self.retry_at = Some(
-            oxidezap_core::time::now_utc() + chrono::Duration::seconds(RETRY_AFTER_SECS as i64),
+            rwhatsapp_core::time::now_utc() + chrono::Duration::seconds(RETRY_AFTER_SECS as i64),
         );
 
         self.countdown = Some(cx.spawn(async move |me: WeakEntity<Self>, cx| {
@@ -162,8 +162,8 @@ impl WhatsAppApp {
 
     pub(super) fn account_retired(
         &mut self,
-        account: oxidezap_core::AccountId,
-        successor: oxidezap_core::AccountId,
+        account: rwhatsapp_core::AccountId,
+        successor: rwhatsapp_core::AccountId,
         cx: &mut Context<Self>,
     ) {
         let Some(active) = self.account_selection.retire(account, successor) else {
@@ -445,13 +445,13 @@ mod tests {
         });
         app.update(cx, |app, cx| {
             let mut ringing = CallState::default();
-            ringing.set_incoming(oxidezap_core::IncomingCall {
+            ringing.set_incoming(rwhatsapp_core::IncomingCall {
                 call_id: "BEFORE-DROP".into(),
                 caller_name: "Example".into(),
                 caller_jid: "999000@s.whatsapp.net".into(),
                 is_video: false,
                 is_offline: false,
-                received_at: oxidezap_core::time::now_utc(),
+                received_at: rwhatsapp_core::time::now_utc(),
             });
             app.adopt_calls(ringing.clone(), cx);
             assert!(app.calls.read(cx).state().incoming().is_some());
@@ -484,7 +484,7 @@ mod tests {
             "nothing armed, nothing to count"
         );
 
-        recovering.retry_at = Some(oxidezap_core::time::now_utc() + chrono::Duration::seconds(9));
+        recovering.retry_at = Some(rwhatsapp_core::time::now_utc() + chrono::Duration::seconds(9));
         assert!(matches!(recovering.countdown_secs(), Some(8 | 9)));
     }
 
@@ -494,7 +494,7 @@ mod tests {
     #[test]
     fn a_deadline_already_past_reads_as_due() {
         let mut recovering = Recovering::new();
-        recovering.retry_at = Some(oxidezap_core::time::now_utc() - chrono::Duration::seconds(30));
+        recovering.retry_at = Some(rwhatsapp_core::time::now_utc() - chrono::Duration::seconds(30));
 
         assert_eq!(recovering.countdown_secs(), Some(0));
     }
@@ -505,7 +505,7 @@ mod tests {
     #[test]
     fn working_offline_stops_the_wait() {
         let mut recovering = Recovering::new();
-        recovering.retry_at = Some(oxidezap_core::time::now_utc() + chrono::Duration::seconds(15));
+        recovering.retry_at = Some(rwhatsapp_core::time::now_utc() + chrono::Duration::seconds(15));
 
         recovering.stop();
 

@@ -1,26 +1,26 @@
 #!/bin/sh
-# OxideZap AppImage entry point (packaging/linux/AppRun; installed by package.sh).
+# RWhatsapp AppImage entry point (packaging/linux/AppRun; installed by package.sh).
 #
 # On Wayland the compositor resolves a window's dock icon by taking the window's
-# app_id (org.oxidezap.client.local) and looking up an installed .desktop file. An
+# app_id (org.rwhatsapp.client.local) and looking up an installed .desktop file. An
 # AppImage installs nothing, so every AppImage run would otherwise show the generic
 # "Wayland" icon. Best-effort desktop integration: on first run (and whenever the
 # AppImage's path changes) install the .desktop entry and the hicolor icons into
 # $XDG_DATA_HOME, then launch. Every failure here must leave the launch untouched.
-# Opt out with OXIDEZAP_NO_DESKTOP_INTEGRATION=1.
+# Opt out with RWHATSAPP_NO_DESKTOP_INTEGRATION=1.
 #
 # The release archive's install-desktop.sh writes the same
-# org.oxidezap.client.local.desktop; an entry whose Exec is not this AppImage counts
+# org.rwhatsapp.client.local.desktop; an entry whose Exec is not this AppImage counts
 # as a user customization below and keeps its Exec.
 #
-# `OxideZap.AppImage --cli <args>`, or a symlink to the AppImage named oxidezap-cli,
-# runs the bundled oxidezap-cli instead of the window. The window, the CLI and the
+# `RWhatsapp.AppImage --cli <args>`, or a symlink to the AppImage named rwhatsapp-cli,
+# runs the bundled rwhatsapp-cli instead of the window. The window, the CLI and the
 # daemon they start all run from this AppImage's mount, beside each other.
 
 set -u
 
 APPDIR="$(dirname "$(readlink -f "$0")")"
-DESK_ID=org.oxidezap.client.local
+DESK_ID=org.rwhatsapp.client.local
 
 launch() {
   binary="$1"
@@ -35,11 +35,11 @@ launch() {
 # stdio untouched and must not install a GUI launcher.
 if [ "${1:-}" = --cli ]; then
   shift
-  launch oxidezap-cli "$@"
+  launch rwhatsapp-cli "$@"
 fi
 # Type 2 runtimes preserve a symlink's original name in ARGV0.
 case "${ARGV0:-}" in
-  oxidezap-cli | */oxidezap-cli) launch oxidezap-cli "$@" ;;
+  rwhatsapp-cli | */rwhatsapp-cli) launch rwhatsapp-cli "$@" ;;
 esac
 
 # A damaged snapshot is not evidence that an absent user key was newly added.
@@ -66,7 +66,7 @@ valid_baseline() {
 }
 
 integrate() {
-  case "${OXIDEZAP_NO_DESKTOP_INTEGRATION:-}" in
+  case "${RWHATSAPP_NO_DESKTOP_INTEGRATION:-}" in
     1 | true | yes) return 0 ;;
   esac
   # The AppImage runtime exports $APPIMAGE; without it (an extracted AppDir) there
@@ -113,7 +113,7 @@ integrate() {
   # PATH rather than this AppImage, so the check above misses it. AM's author
   # names the only two places it writes one: system-wide for AM, per user for
   # AppMan and rootless installs.
-  for f in /usr/local/share/applications/oxidezap-AM.desktop "$apps/oxidezap-AM.desktop"; do
+  for f in /usr/local/share/applications/rwhatsapp-AM.desktop "$apps/rwhatsapp-AM.desktop"; do
     if [ -f "$f" ]; then
       external=1
       break
@@ -255,4 +255,4 @@ integrate() {
 }
 
 integrate
-launch oxidezap "$@"
+launch rwhatsapp "$@"

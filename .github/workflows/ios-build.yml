@@ -1,0 +1,59 @@
+name: Build iOS ViewOnceCompanion
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ios/**"
+      - "crates/android-ffi/**"
+      - "crates/session/**"
+      - ".github/workflows/ios-build.yml"
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust iOS targets
+        run: |
+          rustup toolchain install 1.100.0
+          rustup default 1.100.0
+          rustup target add aarch64-apple-ios
+
+      - name: Install build tools (xcodegen, cmake, ninja)
+        run: brew install xcodegen cmake ninja
+
+      - name: Build Rust XCFramework & Swift UniFFI bindings
+        run: |
+          chmod +x ios/build-ios-rust.sh
+          SIM=0 ./ios/build-ios-rust.sh
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build unsigned iOS app
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -project ViewOnceCompanion.xcodeproj \
+            -scheme ViewOnceCompanion \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package unsigned IPA
+        working-directory: ios
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/ViewOnceCompanion.app Payload/
+          zip -r ViewOnceCompanion-unsigned.ipa Payload
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ViewOnceCompanion-unsigned-ipa
+          path: ios/ViewOnceCompanion-unsigned.ipa

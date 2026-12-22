@@ -1,5 +1,5 @@
 use super::*;
-use oxidezap_core::MediaType;
+use rwhatsapp_core::MediaType;
 use serde_json::{Value, json};
 use std::{
     fs,

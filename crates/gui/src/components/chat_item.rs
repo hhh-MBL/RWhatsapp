@@ -127,7 +127,7 @@ pub fn render_chat_item(
             } else {
                 crate::tr!(AddChatFavorite)
             };
-            use oxidezap_ipc::wire::request::ClientRequest as Req;
+            use rwhatsapp_ipc::wire::request::ClientRequest as Req;
             let app = entity.read(cx);
             let Some(chat) = app.chat_named(&jid) else {
                 return menu;
@@ -136,7 +136,7 @@ pub fn render_chat_item(
             let archive = !chat.archived;
             let mute = !chat
                 .muted_until
-                .is_some_and(|t| t > oxidezap_core::time::now_utc());
+                .is_some_and(|t| t > rwhatsapp_core::time::now_utc());
             let read = chat.manually_unread || chat.unread_count > 0;
             let action = |label: &'static str, req: Req| {
                 let target = entity.clone();
@@ -288,7 +288,7 @@ fn render_preview_row(
         .child(render_preview(&row.preview, row.is_group, metrics, cx))
         .children(
             row.muted_until
-                .filter(|until| *until > oxidezap_core::time::now_utc())
+                .filter(|until| *until > rwhatsapp_core::time::now_utc())
                 .map(|_| {
                     Icon::new(ProductIcon::BellOff)
                         .size(metrics.icon_small())

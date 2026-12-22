@@ -16,7 +16,7 @@
 use std::sync::Arc;
 
 use log::{info, warn};
-use oxidezap_core::{DownloadableMedia, MediaContent};
+use rwhatsapp_core::{DownloadableMedia, MediaContent};
 use whatsapp_rust::client::Client;
 use whatsapp_rust::wacore::download::Downloadable;
 use whatsapp_rust::waproto::whatsapp as wa;
@@ -93,8 +93,8 @@ fn effective_sticker(msg: &wa::Message) -> Option<&wa::message::StickerMessage> 
 fn image_of(msg: &wa::Message) -> Option<&wa::message::ImageMessage> {
     msg.image_message
         .as_option()
-        .or_else(|| match oxidezap_chat_store::business_media(msg) {
-            Some(oxidezap_chat_store::BusinessMedia::Image(m)) => Some(m),
+        .or_else(|| match rwhatsapp_chat_store::business_media(msg) {
+            Some(rwhatsapp_chat_store::BusinessMedia::Image(m)) => Some(m),
             _ => None,
         })
 }
@@ -102,16 +102,16 @@ fn video_of(msg: &wa::Message) -> Option<&wa::message::VideoMessage> {
     msg.ptv_message
         .as_option()
         .or(msg.video_message.as_option())
-        .or_else(|| match oxidezap_chat_store::business_media(msg) {
-            Some(oxidezap_chat_store::BusinessMedia::Video(m)) => Some(m),
+        .or_else(|| match rwhatsapp_chat_store::business_media(msg) {
+            Some(rwhatsapp_chat_store::BusinessMedia::Video(m)) => Some(m),
             _ => None,
         })
 }
 fn document_of(msg: &wa::Message) -> Option<&wa::message::DocumentMessage> {
     msg.document_message
         .as_option()
-        .or_else(|| match oxidezap_chat_store::business_media(msg) {
-            Some(oxidezap_chat_store::BusinessMedia::Document(m)) => Some(m),
+        .or_else(|| match rwhatsapp_chat_store::business_media(msg) {
+            Some(rwhatsapp_chat_store::BusinessMedia::Document(m)) => Some(m),
             _ => None,
         })
 }
@@ -254,8 +254,8 @@ pub(super) fn still_preview(
 /// thumbnail is what shows and the download metadata is what makes the full
 /// bytes retryable.
 pub(super) fn media_of(msg: &wa::Message, fetched: Option<Vec<u8>>) -> Option<MediaContent> {
-    if let Some(oxidezap_chat_store::BusinessMedia::Thumbnail(bytes)) =
-        oxidezap_chat_store::business_media(msg)
+    if let Some(rwhatsapp_chat_store::BusinessMedia::Thumbnail(bytes)) =
+        rwhatsapp_chat_store::business_media(msg)
     {
         return (!bytes.is_empty())
             .then(|| MediaContent::image(Arc::new(bytes.to_vec()), "image/jpeg".into(), false));
@@ -403,7 +403,7 @@ pub(super) fn media_of(msg: &wa::Message, fetched: Option<Vec<u8>>) -> Option<Me
 /// Whether a raw or unwrapped message is marked as view-once on the wire.
 pub(super) fn is_view_once_message(raw: &wa::Message) -> bool {
     use whatsapp_rust::wacore::proto_helpers::MessageExt as _;
-    raw.is_view_once() || oxidezap_chat_store::normalized_message(raw).is_view_once()
+    raw.is_view_once() || rwhatsapp_chat_store::normalized_message(raw).is_view_once()
 }
 
 /// Whether this message is a server-withheld view-once stub: marked view-once,
@@ -412,7 +412,7 @@ pub(super) fn is_view_once_stub(raw: &wa::Message) -> bool {
     if !is_view_once_message(raw) {
         return false;
     }
-    let base = oxidezap_chat_store::normalized_message(raw);
+    let base = rwhatsapp_chat_store::normalized_message(raw);
     let has_keys = |media_key: Option<&Vec<u8>>, direct_path: Option<&String>| {
         media_key.is_some_and(|k| !k.is_empty()) || direct_path.is_some_and(|p| !p.is_empty())
     };
@@ -459,7 +459,7 @@ pub(super) async fn media_now(
             image,
             "image",
             eager
-                && oxidezap_chat_store::business_media(msg).is_none()
+                && rwhatsapp_chat_store::business_media(msg).is_none()
                 && !(crate::net::automatic_channel_previews()
                     && channel_thumbnail_of(image).is_some()),
             image.file_length,
@@ -488,7 +488,7 @@ pub(super) async fn media_now(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use oxidezap_core::MediaType;
+    use rwhatsapp_core::MediaType;
     use whatsapp_rust::protobuf::MessageField;
 
     #[test]
@@ -924,7 +924,7 @@ mod tests {
         wrapped.view_once_message_v2 = MessageField::some(wrapper);
         assert!(is_view_once_message(&wrapped));
         let mut wrapped_media =
-            media_of(oxidezap_chat_store::normalized_message(&wrapped), None).expect("wrapped image");
+            media_of(rwhatsapp_chat_store::normalized_message(&wrapped), None).expect("wrapped image");
         mark_view_once(&mut wrapped_media, &wrapped);
         assert!(wrapped_media.is_view_once);
 

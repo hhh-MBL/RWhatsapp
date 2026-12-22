@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use oxidezap_ipc::ProtocolError;
+use rwhatsapp_ipc::ProtocolError;
 use tokio::sync::oneshot;
 
 type Answer = Result<String, ProtocolError>;

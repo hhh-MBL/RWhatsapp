@@ -1,5 +1,5 @@
 [package]
-name = "oxidezap-daemon"
+name = "rwhatsapp-daemon"
 description = "Background WhatsApp session with a tray presence and an IPC surface"
 version.workspace = true
 edition.workspace = true
@@ -13,28 +13,28 @@ name = "RWhatsapp-daemon"
 path = "src/main.rs"
 
 [features]
-test-support = ["oxidezap-session/test-support"]
+test-support = ["rwhatsapp-session/test-support"]
 # Instrument only native test binaries; production allocators are unchanged.
 memory-profiling = []
 
 [dependencies]
 chrono = { workspace = true, features = ["std"] }
-oxidezap-platform = { workspace = true }
+rwhatsapp-platform = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
 log = { workspace = true }
 
-oxidezap-audio = { workspace = true }
-oxidezap-video = { workspace = true }
-oxidezap-core = { workspace = true }
-oxidezap-ipc = { workspace = true, features = ["legacy-protocol"] }
+rwhatsapp-audio = { workspace = true }
+rwhatsapp-video = { workspace = true }
+rwhatsapp-core = { workspace = true }
+rwhatsapp-ipc = { workspace = true, features = ["legacy-protocol"] }
 # The log level, which a front end can change while this process runs: the
 # same crate the window uses, so both read the one stored answer.
-oxidezap-logging = { workspace = true }
-oxidezap-plugin-host = { workspace = true }
-oxidezap-session = { workspace = true }
-oxidezap-wire = { workspace = true }
+rwhatsapp-logging = { workspace = true }
+rwhatsapp-plugin-host = { workspace = true }
+rwhatsapp-session = { workspace = true }
+rwhatsapp-wire = { workspace = true }
 portable-atomic = { workspace = true }
 serde_json = { workspace = true, features = ["std"] }
 # What both targets have. The rest is per target below: `net` is `mio`, which
@@ -126,14 +126,14 @@ web-sys = { version = "0.3.106", features = [
 # the review rounds all green. See `plugins/web/tests.rs`.
 [target.'cfg(target_family = "wasm")'.dev-dependencies]
 wasm-bindgen-test = "0.3.79"
-oxidezap-platform = { workspace = true }
+rwhatsapp-platform = { workspace = true }
 serde = { workspace = true }
 
 [dev-dependencies]
-oxidezap-chat-store = { workspace = true }
+rwhatsapp-chat-store = { workspace = true }
 chrono = { workspace = true, features = ["std", "clock"] }
 # The same synthetic chats and messages every crate above core tests against.
-oxidezap-core = { workspace = true, features = ["fixtures"] }
+rwhatsapp-core = { workspace = true, features = ["fixtures"] }
 # `start_paused`: the handshake deadline is ten seconds of wall clock, and a
 # test that actually waited it out would be ten seconds of CI.
 tokio = { workspace = true, features = ["test-util"] }

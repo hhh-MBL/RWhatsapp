@@ -1,4 +1,4 @@
-use oxidezap_core::{STATUS_BROADCAST_JID, StatusPostKey};
+use rwhatsapp_core::{STATUS_BROADCAST_JID, StatusPostKey};
 
 /// Private message partition, deliberately outside the JID grammar. It never
 /// gets a chat row. Its content shares the status feed's paging cursor.

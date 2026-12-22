@@ -37,7 +37,7 @@
 //! explicitly as an unchanged document.
 
 use log::{debug, info, warn};
-use oxidezap_core::{OutgoingMedia, QuotedMessage};
+use rwhatsapp_core::{OutgoingMedia, QuotedMessage};
 use whatsapp_rust::protobuf::MessageField;
 use whatsapp_rust::upload::UploadResponse;
 use whatsapp_rust::wacore::download::MediaType as DownloadMediaType;

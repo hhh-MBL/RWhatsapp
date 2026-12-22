@@ -39,7 +39,7 @@ use web_sys::{
     FileSystemWritableFileStream,
 };
 
-use oxidezap_plugin_host::{Backing, MAX_PLUGINS, Module, Origin, Outcome, Plugins, Reloaded};
+use rwhatsapp_plugin_host::{Backing, MAX_PLUGINS, Module, Origin, Outcome, Plugins, Reloaded};
 
 use super::{Bridge, plugin_id, publishing_to};
 use crate::session_bridge::{Action, Commands as SessionCommands, SessionCommand};
@@ -50,7 +50,7 @@ use crate::state::StateHub;
 /// A page's plugins come out of its own origin: the modules from OPFS, the
 /// approvals and each plugin's settings from `localStorage`. What a page
 /// gives a plugin instead of a thread is a task on its own loop; see
-/// `oxidezap_plugin_host::sched`. There is nothing to move off a worker here
+/// `rwhatsapp_plugin_host::sched`. There is nothing to move off a worker here
 /// and nowhere to move it to, so the whole of it is awaited inline.
 pub(super) async fn start(hub: &Arc<StateHub>, commands: SessionCommands) -> Arc<Plugins> {
     let sink = publishing_to(hub);
@@ -73,7 +73,7 @@ pub(super) async fn start(hub: &Arc<StateHub>, commands: SessionCommands) -> Arc
 ///
 pub(super) async fn reload(
     plugins: &Arc<Plugins>,
-    account_id: oxidezap_core::AccountId,
+    account_id: rwhatsapp_core::AccountId,
 ) -> Reloaded {
     // Handed over as a future rather than as values, and that is not style:
     // `Origin::storage()` *stamps* the origin's storage, retiring every
@@ -192,7 +192,7 @@ const MAX_TOTAL_BYTES: usize = 32 * 1024 * 1024;
 /// Without `if_available`, deliberately: the second installation should
 /// *wait* rather than be told to try again. Somebody who pressed Add twice
 /// wants both files.
-const INSTALL_LOCK: &str = "oxidezap-plugins-install";
+const INSTALL_LOCK: &str = "rwhatsapp-plugins-install";
 
 /// Everything installed, ready to hand to the host.
 ///

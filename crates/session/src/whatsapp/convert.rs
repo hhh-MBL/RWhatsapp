@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use oxidezap_core::{
+use rwhatsapp_core::{
     ChatMessage, LinkPreview, MessageCard, MessageCardKind, MessageStatus, PollContent, UiEvent,
 };
 use whatsapp_rust::client::Client;
@@ -23,7 +23,7 @@ use crate::quoting::quoted_from;
 /// rows that contributed to the durable counter. Local revoke placeholders
 /// stay read and cannot displace a real unread message or its receipt.
 pub(super) fn stored_with_unread_tail(
-    rows: Vec<oxidezap_chat_store::StoredMessage>,
+    rows: Vec<rwhatsapp_chat_store::StoredMessage>,
     unread: u32,
 ) -> Vec<ChatMessage> {
     let mut remaining = unread;
@@ -35,9 +35,9 @@ pub(super) fn stored_with_unread_tail(
                 && !row.from_me
                 && !row.local_revoke_placeholder
                 && !row.received_as_shared_history
-                && row.kind != oxidezap_chat_store::MessageKind::HistoryNotice
-                && row.kind != oxidezap_chat_store::MessageKind::GroupMembership
-                && row.kind != oxidezap_chat_store::MessageKind::ScheduledMessage;
+                && row.kind != rwhatsapp_chat_store::MessageKind::HistoryNotice
+                && row.kind != rwhatsapp_chat_store::MessageKind::GroupMembership
+                && row.kind != rwhatsapp_chat_store::MessageKind::ScheduledMessage;
             let mut message = stored_to_chat_message(row);
             if eligible && remaining > 0 {
                 message.is_read = false;
@@ -52,12 +52,12 @@ pub(super) fn stored_with_unread_tail(
 
 /// Convert a durable store row into the UI message model. Media stays
 /// download-on-demand (the encoded proto lives in the store if needed later).
-pub(super) fn stored_to_chat_message(stored: oxidezap_chat_store::StoredMessage) -> ChatMessage {
+pub(super) fn stored_to_chat_message(stored: rwhatsapp_chat_store::StoredMessage) -> ChatMessage {
     // The stored proto still carries the media envelope: hydrate thumbnails +
     // download info so historical media renders and stays fetchable, instead
     // of degrading to a [kind] text row until a live redelivery.
     let raw_message = (!stored.revoked).then_some(stored.message.as_deref()).flatten();
-    let base_message = raw_message.map(oxidezap_chat_store::normalized_message);
+    let base_message = raw_message.map(rwhatsapp_chat_store::normalized_message);
     let media = base_message.and_then(|message| {
         let mut m = media::media_of(message, None)?;
         if let Some(raw) = raw_message {
@@ -87,19 +87,19 @@ pub(super) fn stored_to_chat_message(stored: oxidezap_chat_store::StoredMessage)
             }
         }
     }
-    let business = base_message.and_then(oxidezap_chat_store::business_content);
-    let contacts = base_message.and_then(oxidezap_chat_store::shared_contacts_text);
-    let pack = base_message.and_then(oxidezap_chat_store::sticker_pack_text);
+    let business = base_message.and_then(rwhatsapp_chat_store::business_content);
+    let contacts = base_message.and_then(rwhatsapp_chat_store::shared_contacts_text);
+    let pack = base_message.and_then(rwhatsapp_chat_store::sticker_pack_text);
     let link_preview = base_message.and_then(link_preview_of);
     let card = card_of(&stored.kind, base_message).or_else(|| {
         if media.is_none()
             && raw_message.is_some_and(media::is_view_once_message)
         {
             let title = match stored.kind {
-                oxidezap_chat_store::MessageKind::Video
-                | oxidezap_chat_store::MessageKind::VideoNote => "View once video",
-                oxidezap_chat_store::MessageKind::Audio
-                | oxidezap_chat_store::MessageKind::VoiceNote => "View once voice message",
+                rwhatsapp_chat_store::MessageKind::Video
+                | rwhatsapp_chat_store::MessageKind::VideoNote => "View once video",
+                rwhatsapp_chat_store::MessageKind::Audio
+                | rwhatsapp_chat_store::MessageKind::VoiceNote => "View once voice message",
                 _ => "View once photo",
             };
             Some(MessageCard {
@@ -125,7 +125,7 @@ pub(super) fn stored_to_chat_message(stored: oxidezap_chat_store::StoredMessage)
             .map(|p| p.question.clone())
             .unwrap_or_default(),
         (None, _) if media.is_some() => String::new(),
-        (None, _) => oxidezap_chat_store::message_fallback(&stored.kind).to_owned(),
+        (None, _) => rwhatsapp_chat_store::message_fallback(&stored.kind).to_owned(),
     };
     // Outgoing ticks come from the stored delivery state; incoming default
     // to read and load_history un-reads the chat's unread tail (per-incoming
@@ -137,16 +137,16 @@ pub(super) fn stored_to_chat_message(stored: oxidezap_chat_store::StoredMessage)
         && stored.chat_jid.is_group()
         && matches!(
             stored.status,
-            oxidezap_chat_store::MessageStatus::Read | oxidezap_chat_store::MessageStatus::Played
+            rwhatsapp_chat_store::MessageStatus::Read | rwhatsapp_chat_store::MessageStatus::Played
         ) {
-        oxidezap_chat_store::MessageStatus::Delivered
+        rwhatsapp_chat_store::MessageStatus::Delivered
     } else {
         stored.status
     };
     let is_read = if stored.from_me || stored.chat_jid.is_status_broadcast() {
         matches!(
             effective_stored_status,
-            oxidezap_chat_store::MessageStatus::Read | oxidezap_chat_store::MessageStatus::Played
+            rwhatsapp_chat_store::MessageStatus::Read | rwhatsapp_chat_store::MessageStatus::Played
         )
     } else {
         true
@@ -154,19 +154,19 @@ pub(super) fn stored_to_chat_message(stored: oxidezap_chat_store::StoredMessage)
     let quoted = base_message.and_then(quoted_from);
     let system = stored
         .group_membership
-        .map(|event| oxidezap_core::SystemNotice::GroupMembership(Box::new(event)))
+        .map(|event| rwhatsapp_core::SystemNotice::GroupMembership(Box::new(event)))
         .or_else(|| match stored.kind {
-            oxidezap_chat_store::MessageKind::HistoryNotice => {
-                Some(oxidezap_core::SystemNotice::GroupChanged(content.clone()))
+            rwhatsapp_chat_store::MessageKind::HistoryNotice => {
+                Some(rwhatsapp_core::SystemNotice::GroupChanged(content.clone()))
             }
-            oxidezap_chat_store::MessageKind::GroupMembership => Some(
-                oxidezap_core::SystemNotice::GroupChanged("Group membership changed".to_owned()),
+            rwhatsapp_chat_store::MessageKind::GroupMembership => Some(
+                rwhatsapp_core::SystemNotice::GroupChanged("Group membership changed".to_owned()),
             ),
             _ => None,
         });
     let content = match &system {
-        Some(oxidezap_core::SystemNotice::GroupMembership(event)) => event.summary(),
-        Some(oxidezap_core::SystemNotice::GroupChanged(text)) => text.clone(),
+        Some(rwhatsapp_core::SystemNotice::GroupMembership(event)) => event.summary(),
+        Some(rwhatsapp_core::SystemNotice::GroupChanged(text)) => text.clone(),
         _ => content,
     };
     ChatMessage {
@@ -174,7 +174,7 @@ pub(super) fn stored_to_chat_message(stored: oxidezap_chat_store::StoredMessage)
         sender: stored.sender_jid.to_string(),
         sender_name: None,
         content,
-        is_text: stored.kind == oxidezap_chat_store::MessageKind::Text,
+        is_text: stored.kind == rwhatsapp_chat_store::MessageKind::Text,
         timestamp: stored.timestamp,
         is_from_me: stored.from_me,
         is_read: is_read || system.is_some(),
@@ -184,7 +184,7 @@ pub(super) fn stored_to_chat_message(stored: oxidezap_chat_store::StoredMessage)
         // to flatten it to a bool and lose the delivered/read distinction that
         // the second tick exists to show.
         status: if stored.from_me
-            || effective_stored_status == oxidezap_chat_store::MessageStatus::Played
+            || effective_stored_status == rwhatsapp_chat_store::MessageStatus::Played
         {
             store_status(effective_stored_status)
         } else {
@@ -231,10 +231,10 @@ pub(super) fn link_preview_of(message: &wa::Message) -> Option<LinkPreview> {
 }
 
 pub(super) fn card_of(
-    kind: &oxidezap_chat_store::MessageKind,
+    kind: &rwhatsapp_chat_store::MessageKind,
     message: Option<&wa::Message>,
 ) -> Option<MessageCard> {
-    use oxidezap_chat_store::MessageKind;
+    use rwhatsapp_chat_store::MessageKind;
     let non_empty = |s: Option<&str>| {
         s.map(str::trim)
             .filter(|s| !s.is_empty())
@@ -344,12 +344,12 @@ pub(super) fn poll_of(message: &wa::Message) -> Option<PollContent> {
 /// and teaching the bubble to draw one while the vote refuses it would be
 /// the disagreement this sharing exists to prevent.
 pub(super) fn poll_creation_of(message: &wa::Message) -> Option<&wa::message::PollCreationMessage> {
-    oxidezap_chat_store::supported_poll_creation_message(message)
+    rwhatsapp_chat_store::supported_poll_creation_message(message)
 }
 
 /// Map the store's durable delivery state onto the one the UI draws.
-fn store_status(status: oxidezap_chat_store::MessageStatus) -> MessageStatus {
-    use oxidezap_chat_store::MessageStatus as Stored;
+fn store_status(status: rwhatsapp_chat_store::MessageStatus) -> MessageStatus {
+    use rwhatsapp_chat_store::MessageStatus as Stored;
     match status {
         // Error is terminal for from_me rows (a nack or a local send failure),
         // so hydration restores the failure indicator rather than grey ticks.
@@ -368,8 +368,8 @@ fn store_status(status: oxidezap_chat_store::MessageStatus) -> MessageStatus {
 /// stores the original protobuf, and the preview is what the quote bar shows
 /// on both sides. Its id and its author are what actually thread the reply,
 /// and those are exact.
-pub(super) fn quote_context(quoted: &oxidezap_core::QuotedMessage) -> wa::ContextInfo {
-    use oxidezap_core::QuotedKind;
+pub(super) fn quote_context(quoted: &rwhatsapp_core::QuotedMessage) -> wa::ContextInfo {
+    use rwhatsapp_core::QuotedKind;
     use whatsapp_rust::protobuf::MessageField;
 
     let caption = (!quoted.preview.is_empty()).then(|| quoted.preview.clone());
@@ -463,7 +463,7 @@ mod tests {
         let expected = super::super::live_content_fallback(&proto, false);
         let mut row = stored_poll_creation();
         row.chat_jid = "120363000000000001@newsletter".parse().unwrap();
-        row.kind = oxidezap_chat_store::MessageKind::Unknown;
+        row.kind = rwhatsapp_chat_store::MessageKind::Unknown;
         row.text = None;
         row.message = Some(Box::new(proto));
         let rendered = stored_to_chat_message(row.clone());
@@ -480,16 +480,16 @@ mod tests {
     fn future_channel_payload_has_same_safe_fallback_live_and_after_reload() {
         let mut row = stored_poll_creation();
         row.chat_jid = "120363000000000001@newsletter".parse().unwrap();
-        row.kind = oxidezap_chat_store::MessageKind::Other("future-internal-label".into());
+        row.kind = rwhatsapp_chat_store::MessageKind::Other("future-internal-label".into());
         row.text = None;
         row.message = None;
         assert_eq!(
             stored_to_chat_message(row).content,
-            oxidezap_chat_store::message_fallback(&oxidezap_chat_store::MessageKind::Unknown)
+            rwhatsapp_chat_store::message_fallback(&rwhatsapp_chat_store::MessageKind::Unknown)
         );
     }
 
-    pub(super) fn stored_poll_creation() -> oxidezap_chat_store::StoredMessage {
+    pub(super) fn stored_poll_creation() -> rwhatsapp_chat_store::StoredMessage {
         let proto = {
             let mut constructed: wa::Message = Default::default();
             constructed.poll_creation_message_v3 = MessageField::some({
@@ -509,17 +509,17 @@ mod tests {
             });
             constructed
         };
-        oxidezap_chat_store::StoredMessage {
+        rwhatsapp_chat_store::StoredMessage {
             group_membership: None,
             chat_jid: "559900000001-1620000000@g.us".parse().unwrap(),
             id: "3EB0C".to_string(),
             sender_jid: "559900000001@s.whatsapp.net".parse().unwrap(),
             from_me: false,
-            timestamp: oxidezap_core::time::now_utc(),
-            kind: oxidezap_chat_store::MessageKind::Poll,
+            timestamp: rwhatsapp_core::time::now_utc(),
+            kind: rwhatsapp_chat_store::MessageKind::Poll,
             text: None,
             message: Some(Box::new(proto)),
-            status: oxidezap_chat_store::MessageStatus::Delivered,
+            status: rwhatsapp_chat_store::MessageStatus::Delivered,
             starred: false,
             edited_at: None,
             revoked: false,
@@ -539,13 +539,13 @@ mod tests {
         assert!(!messages[0].is_read);
         assert!(messages[1].is_read);
         let mut notice = stored_poll_creation();
-        notice.kind = oxidezap_chat_store::MessageKind::HistoryNotice;
+        notice.kind = rwhatsapp_chat_store::MessageKind::HistoryNotice;
         notice.text = Some("Shared earlier messages with group members".into());
         notice.message = None;
         let rendered = stored_to_chat_message(notice);
         assert!(matches!(
             rendered.system,
-            Some(oxidezap_core::SystemNotice::GroupChanged(_))
+            Some(rwhatsapp_core::SystemNotice::GroupChanged(_))
         ));
         assert!(!rendered.content.contains("unknown"));
     }
@@ -567,7 +567,7 @@ mod tests {
     #[test]
     fn legacy_contact_rows_project_the_proto_without_a_stored_text_column() {
         let mut stored = stored_poll_creation();
-        stored.kind = oxidezap_chat_store::MessageKind::Contact;
+        stored.kind = rwhatsapp_chat_store::MessageKind::Contact;
         stored.message = Some(Box::new({
             let mut constructed: wa::Message = Default::default();
             constructed.contact_message = MessageField::some({
@@ -632,12 +632,12 @@ mod tests {
         assert_eq!(poll.options[1], "Praia");
     }
 
-    fn stored_poll_v2() -> oxidezap_chat_store::StoredMessage {
+    fn stored_poll_v2() -> rwhatsapp_chat_store::StoredMessage {
         let mut stored = stored_poll_creation();
         let proto = stored.message.as_mut().expect("proto");
         let creation = proto.poll_creation_message_v3.take().expect("v3 creation");
         proto.poll_creation_message_v2 = MessageField::some(creation);
-        stored.kind = oxidezap_chat_store::MessageKind::Poll;
+        stored.kind = rwhatsapp_chat_store::MessageKind::Poll;
         stored
     }
 
@@ -699,7 +699,7 @@ mod tests {
             constructed
         };
         let mut stored = stored_poll_creation();
-        stored.kind = oxidezap_chat_store::MessageKind::Image;
+        stored.kind = rwhatsapp_chat_store::MessageKind::Image;
         stored.text = None;
         stored.message = Some(Box::new({
             let mut constructed: wa::Message = Default::default();
@@ -723,7 +723,7 @@ mod tests {
     }
     #[test]
     fn outgoing_delivery_evidence_survives_hydration_without_promoting_server_ack() {
-        use oxidezap_chat_store::MessageStatus as Stored;
+        use rwhatsapp_chat_store::MessageStatus as Stored;
         let mut row = stored_poll_creation();
         row.chat_jid = "12025550100@s.whatsapp.net".parse().unwrap();
         row.from_me = true;
@@ -742,17 +742,17 @@ mod tests {
     fn incoming_played_survives_hydration_without_turning_read_into_played() {
         let mut stored = stored_poll_creation();
         stored.chat_jid = "12025550100@s.whatsapp.net".parse().unwrap();
-        stored.kind = oxidezap_chat_store::MessageKind::Audio;
+        stored.kind = rwhatsapp_chat_store::MessageKind::Audio;
         for from_me in [false, true] {
             stored.from_me = from_me;
-            stored.status = oxidezap_chat_store::MessageStatus::Played;
+            stored.status = rwhatsapp_chat_store::MessageStatus::Played;
             assert_eq!(
                 stored_to_chat_message(stored.clone()).status,
                 MessageStatus::Played
             );
         }
         stored.from_me = false;
-        stored.status = oxidezap_chat_store::MessageStatus::Read;
+        stored.status = rwhatsapp_chat_store::MessageStatus::Read;
         assert_ne!(stored_to_chat_message(stored).status, MessageStatus::Played);
     }
 }
@@ -774,7 +774,7 @@ mod business_tests {
         let mut proto = wa::Message::default();
         proto.template_message = MessageField::some(template);
         let mut stored = tests::stored_poll_creation();
-        stored.kind = oxidezap_chat_store::MessageKind::Template;
+        stored.kind = rwhatsapp_chat_store::MessageKind::Template;
         stored.message = Some(Box::new(proto));
         stored.text = None;
         let projected = stored_to_chat_message(stored.clone());
@@ -784,7 +784,7 @@ mod business_tests {
             stored
                 .message
                 .as_deref()
-                .and_then(oxidezap_chat_store::business_content)
+                .and_then(rwhatsapp_chat_store::business_content)
         );
         stored.revoked = true;
         let revoked = stored_to_chat_message(stored);
@@ -795,7 +795,7 @@ mod business_tests {
     #[test]
     fn a_membership_row_with_missing_facts_has_an_honest_read_notice() {
         let mut row = tests::stored_poll_creation();
-        row.kind = oxidezap_chat_store::MessageKind::GroupMembership;
+        row.kind = rwhatsapp_chat_store::MessageKind::GroupMembership;
         row.message = None;
         let messages = stored_with_unread_tail(vec![row], 1);
         assert_eq!(messages[0].content, "Group membership changed");
@@ -805,8 +805,8 @@ mod business_tests {
     #[test]
     fn outgoing_group_read_or_played_clamps_to_delivered() {
         for status in [
-            oxidezap_chat_store::MessageStatus::Read,
-            oxidezap_chat_store::MessageStatus::Played,
+            rwhatsapp_chat_store::MessageStatus::Read,
+            rwhatsapp_chat_store::MessageStatus::Played,
         ] {
             let mut row = tests::stored_poll_creation();
             row.chat_jid = "120363000000000000@g.us".parse().unwrap();
@@ -827,7 +827,7 @@ mod business_tests {
         ext.description = Some("A short summary".into());
         ext_proto.extended_text_message = MessageField::some(ext);
         let mut row = tests::stored_poll_creation();
-        row.kind = oxidezap_chat_store::MessageKind::Text;
+        row.kind = rwhatsapp_chat_store::MessageKind::Text;
         row.message = Some(Box::new(ext_proto));
         let msg = stored_to_chat_message(row);
         let lp = msg.link_preview.expect("link preview extracted");
@@ -840,7 +840,7 @@ mod business_tests {
         c.display_name = Some("Dana Levi".into());
         contact_proto.contact_message = MessageField::some(c);
         let mut contact_row = tests::stored_poll_creation();
-        contact_row.kind = oxidezap_chat_store::MessageKind::Contact;
+        contact_row.kind = rwhatsapp_chat_store::MessageKind::Contact;
         contact_row.message = Some(Box::new(contact_proto));
         let cmsg = stored_to_chat_message(contact_row);
         let ccard = cmsg.card.expect("contact card extracted");
@@ -848,7 +848,7 @@ mod business_tests {
         assert_eq!(ccard.title, "Dana Levi");
 
         let mut vo_row = tests::stored_poll_creation();
-        vo_row.kind = oxidezap_chat_store::MessageKind::ViewOnce;
+        vo_row.kind = rwhatsapp_chat_store::MessageKind::ViewOnce;
         vo_row.message = None;
         let vmsg = stored_to_chat_message(vo_row);
         assert_eq!(

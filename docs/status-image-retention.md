@@ -35,9 +35,9 @@ Video player ownership is a separate investigation.
 Run the ignored diagnostic in separate processes on the same Linux runner:
 
 ```sh
-OXIDEZAP_IMAGE_PROFILE_MODE=legacy cargo test -p oxidezap-gui \
+RWHATSAPP_IMAGE_PROFILE_MODE=legacy cargo test -p rwhatsapp-gui \
   synthetic_image_lifecycle_report -- --ignored --nocapture
-OXIDEZAP_IMAGE_PROFILE_MODE=owned cargo test -p oxidezap-gui \
+RWHATSAPP_IMAGE_PROFILE_MODE=owned cargo test -p rwhatsapp-gui \
   synthetic_image_lifecycle_report -- --ignored --nocapture
 ```
 

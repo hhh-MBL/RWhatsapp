@@ -39,11 +39,11 @@ unsupported. This inventory does not claim support for every protocol type.
 ## Protocol evidence
 
 Checked 2026-10-26 against whatspec
-[`c581c20`](https://github.com/oxidezap/whatspec/tree/c581c20a9d0605df49abf297f2e7cfc04ccf1ff7),
+[`c581c20`](https://github.com/rwhatsapp/whatspec/tree/c581c20a9d0605df49abf297f2e7cfc04ccf1ff7),
 schema `4.4.0`, WhatsApp Web `2.3000.1047483476`. All 579 preserved bundles matched
 the lock's sizes and SHA-256 values. Bundle-set hash
 `05609307e68b0f6ccfd2a121a573049999e38b752cfe7155ebbe5c661805751b`;
-[release asset](https://github.com/oxidezap/whatspec/releases/download/bundle-store/bundles-2.3000.1047483476-05609307e68b0f6ccfd2a121a573049999e38b752cfe7155ebbe5c661805751b.tar.xz).
+[release asset](https://github.com/rwhatsapp/whatspec/releases/download/bundle-store/bundles-2.3000.1047483476-05609307e68b0f6ccfd2a121a573049999e38b752cfe7155ebbe5c661805751b.tar.xz).
 
 AST-extracted modules in bundle
 `09d91fdc4089c50ab1d35dd6c796ee82ef4c3296710316d20383c85738b871b8`:

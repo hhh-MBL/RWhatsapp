@@ -39,14 +39,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "oxidezap-plugin"
+name = "rwhatsapp-plugin"
 version = "0.1.0"
 dependencies = [
- "oxidezap-plugin-abi",
+ "rwhatsapp-plugin-abi",
 ]
 
 [[package]]
-name = "oxidezap-plugin-abi"
+name = "rwhatsapp-plugin-abi"
 version = "0.1.0"
 
 [[package]]
@@ -72,7 +72,7 @@ name = "schedule"
 version = "0.1.0"
 dependencies = [
  "chrono",
- "oxidezap-plugin",
+ "rwhatsapp-plugin",
  "serde",
  "serde_json",
 ]

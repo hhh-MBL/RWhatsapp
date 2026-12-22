@@ -1,4 +1,4 @@
-//! The wire protocol between `oxidezapd` and its front ends.
+//! The wire protocol between `rwhatsapp-daemon` and its front ends.
 //!
 //! Types only: no sockets, no runtime. Both sides depend on this crate so a
 //! protocol change breaks compilation rather than a running client.
@@ -53,7 +53,7 @@ pub use framing::{
     FrameRead, FrameResult, MAX_DAEMON_FRAME_BYTES, MAX_REQUEST_BYTES, read_frame, read_frame_with,
 };
 pub use link::Link;
-pub use oxidezap_wire as wire;
+pub use rwhatsapp_wire as wire;
 #[cfg(feature = "legacy-protocol")]
 pub use protocol::{
     AccountIdentity, AccountOverview, AccountStatus, AccountsSnapshot, AvatarDemand, CallAction,

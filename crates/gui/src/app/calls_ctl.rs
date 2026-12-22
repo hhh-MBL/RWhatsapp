@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use gpui::{Pixels, Point, RenderImage};
-use oxidezap_core::{IncomingCall, VideoStream};
+use rwhatsapp_core::{IncomingCall, VideoStream};
 
 use super::*;
 use crate::video::CallFrame;
@@ -608,13 +608,13 @@ impl Calls {
         true
     }
 
-    fn dismiss_alert(&mut self, account: oxidezap_core::AccountId, call_id: &str) {
+    fn dismiss_alert(&mut self, account: rwhatsapp_core::AccountId, call_id: &str) {
         self.alerts.dismiss(account, call_id);
     }
 
     fn sync_alert(
         &mut self,
-        account: Option<oxidezap_core::AccountId>,
+        account: Option<rwhatsapp_core::AccountId>,
         app: WeakEntity<WhatsAppApp>,
         cx: &mut Context<Self>,
     ) {
@@ -688,7 +688,7 @@ impl Calls {
                 let preferences = match client {
                     Some(client) => {
                         alerts::current_ringtone_preferences(|| {
-                            client.call_devices(oxidezap_ipc::CallDeviceAction::Preferences)
+                            client.call_devices(rwhatsapp_ipc::CallDeviceAction::Preferences)
                         })
                         .await
                     }
@@ -1023,7 +1023,7 @@ impl WhatsAppApp {
         let Some(call) = self.calls.update(cx, |calls, cx| calls.refuse_incoming(cx)) else {
             return;
         };
-        oxidezap_audio::play_ui_sound(oxidezap_audio::UiSound::CallHangup);
+        rwhatsapp_audio::play_ui_sound(rwhatsapp_audio::UiSound::CallHangup);
         info!(
             "Declining call {} from {}",
             call.call_id,
@@ -1061,7 +1061,7 @@ impl WhatsAppApp {
         let Some((stage, ended)) = self.calls.update(cx, |calls, cx| calls.end(cx)) else {
             return;
         };
-        oxidezap_audio::play_ui_sound(oxidezap_audio::UiSound::CallHangup);
+        rwhatsapp_audio::play_ui_sound(rwhatsapp_audio::UiSound::CallHangup);
         let call_id = stage.call_id().to_string();
         info!("Ending call {call_id}");
         self.record_call(ended, cx);
@@ -1272,7 +1272,7 @@ impl WhatsAppApp {
     }
 
     pub(super) fn open_call_notification(&mut self, tag: &str, cx: &mut Context<Self>) -> bool {
-        if !tag.starts_with("oxidezap-call-") {
+        if !tag.starts_with("rwhatsapp-call-") {
             return false;
         }
         let current = self
@@ -1705,7 +1705,7 @@ mod call_alert_review_regressions {
         cx.update(|cx| cx.set_app_identity("test-call-alerts", "Call alert fixture"));
         let calls = cx.new(|_| Calls::new());
         let key = AlertKey {
-            account: oxidezap_core::AccountId::new(1).unwrap(),
+            account: rwhatsapp_core::AccountId::new(1).unwrap(),
             call_id: "pending-output".into(),
         };
         let cancelled = Arc::new(AtomicBool::new(false));
@@ -1726,7 +1726,7 @@ mod call_alert_review_regressions {
                 caller_jid: "999000@s.whatsapp.net".into(),
                 is_video: false,
                 is_offline: false,
-                received_at: oxidezap_core::time::now_utc(),
+                received_at: rwhatsapp_core::time::now_utc(),
             };
             assert!(calls.post_alert_notification(&key, &offer, cx));
             calls.stop_alert(false, cx);
@@ -1742,14 +1742,14 @@ mod call_alert_review_regressions {
     fn call_alert_reconnect_snapshot_can_ring_again(cx: &mut gpui::TestAppContext) {
         let calls = cx.new(|_| Calls::new());
         calls.update(cx, |calls, cx| {
-            let account = oxidezap_core::AccountId::new(1).unwrap();
+            let account = rwhatsapp_core::AccountId::new(1).unwrap();
             calls.state.set_incoming(IncomingCall {
                 call_id: "still-ringing".into(),
                 caller_name: "Example".into(),
                 caller_jid: "999000@s.whatsapp.net".into(),
                 is_video: false,
                 is_offline: false,
-                received_at: oxidezap_core::time::now_utc(),
+                received_at: rwhatsapp_core::time::now_utc(),
             });
             assert!(calls.alerts.follow(Some(account), &calls.state));
             calls.silence_alerts(cx);
@@ -1763,7 +1763,7 @@ mod call_alert_review_regressions {
     #[gpui::test]
     fn call_alert_nonowner_cannot_dismiss_another_frontends_toast(cx: &mut gpui::TestAppContext) {
         let key = AlertKey {
-            account: oxidezap_core::AccountId::new(1).unwrap(),
+            account: rwhatsapp_core::AccountId::new(1).unwrap(),
             call_id: "shared".into(),
         };
         cx.update(|cx| {
@@ -1808,7 +1808,7 @@ mod call_control_tests {
         let app = cx.new(WhatsAppApp::new);
         app.update(cx, |app, cx| {
             let key = AlertKey {
-                account: oxidezap_core::AccountId::new(1).unwrap(),
+                account: rwhatsapp_core::AccountId::new(1).unwrap(),
                 call_id: "ring".into(),
             };
             let cancelled = Arc::new(AtomicBool::new(false));
@@ -1904,7 +1904,7 @@ mod call_control_tests {
                 caller_jid: "999001@s.whatsapp.net".into(),
                 is_video: true,
                 is_offline: false,
-                received_at: oxidezap_core::time::now_utc(),
+                received_at: rwhatsapp_core::time::now_utc(),
             });
             let image = Arc::new(RenderImage::new(smallvec::SmallVec::from_elem(
                 image::Frame::new(image::RgbaImage::new(1, 1)),
@@ -1945,7 +1945,7 @@ mod call_control_tests {
                     caller_jid: "999000@s.whatsapp.net".into(),
                     is_video: false,
                     is_offline: false,
-                    received_at: oxidezap_core::time::now_utc(),
+                    received_at: rwhatsapp_core::time::now_utc(),
                 });
             });
             app.hang_up(cx);
@@ -2004,7 +2004,7 @@ mod call_control_tests {
 #[cfg(test)]
 mod call_tests {
     use super::*;
-    use oxidezap_core::VideoStream;
+    use rwhatsapp_core::VideoStream;
 
     /// A [`Calls`] with a live call on the stage and no window behind it.
     ///

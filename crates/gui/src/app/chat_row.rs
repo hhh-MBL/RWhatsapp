@@ -5,7 +5,7 @@
 //! badge is a count or a dot — can be tested without a window.
 
 use chrono::{DateTime, Utc};
-use oxidezap_core::{
+use rwhatsapp_core::{
     Chat, ChatMessage, GroupHierarchy, MediaType, MessageStatus, SubgroupKind, SystemNotice,
     TypingSummary, format_duration, plain_message_text,
 };
@@ -335,7 +335,7 @@ fn single_line(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use oxidezap_core::{ComposingKind, MediaContent, Typist, fixtures};
+    use rwhatsapp_core::{ComposingKind, MediaContent, Typist, fixtures};
     use std::sync::Arc;
 
     /// The shared chat, under a name of its own: every assertion below is

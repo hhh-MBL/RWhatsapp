@@ -1,6 +1,6 @@
 //! The window: a GPUI front end for the account the daemon holds.
 //!
-//! It owns no session. `oxidezap` reaches `oxidezapd` and starts one if
+//! It owns no session. `rwhatsapp` reaches `rwhatsapp-daemon` and starts one if
 //! nobody answers, because there is exactly one WhatsApp session per user and
 //! it lives in that process. So what this crate has is the protocol, the
 //! drawing, and video decode, which writes straight into `gpui::RenderImage`
@@ -12,7 +12,7 @@
 //! `platform/`, so no component above it learns that browsers exist.
 
 // No console window beside the GUI on Windows release builds: opening
-// `oxidezap.exe` used to pop a terminal with the daemon in it. Debug keeps
+// `RWhatsapp.exe` used to pop a terminal with the daemon in it. Debug keeps
 // its console so `cargo run` still shows logs where they can be read.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
@@ -89,6 +89,28 @@ fn main() {
     crate::platform::logging();
     // Before anything reads it: the first read is what settles the default.
     crate::platform::clocks();
+    // When relaunched by the in-app zip updater, wait briefly for the previous
+    // window and daemon to release the single-instance lock, and clean up `.old` backups.
+    #[cfg(windows)]
+    {
+        if std::env::args().any(|a| a.eq_ignore_ascii_case("--after-update")) {
+            std::thread::sleep(std::time::Duration::from_millis(900));
+        }
+        if let Ok(exe) = std::env::current_exe()
+            && let Some(dir) = exe.parent()
+            && let Ok(entries) = std::fs::read_dir(dir)
+        {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("old"))
+                {
+                    let _ = std::fs::remove_file(&path);
+                }
+            }
+        }
+    }
     // Enforce a single running RWhatsapp window on Windows: if another instance
     // is already open, bring it to the foreground and exit immediately.
     #[cfg(windows)]
@@ -107,9 +129,9 @@ fn main() {
     // below and acts there once its chat list has hydrated. A page has no
     // argv to read a link from, so the intent is always absent there.
     #[cfg(not(target_family = "wasm"))]
-    let launch_intent = oxidezap_core::send_intent_from_args(std::env::args());
+    let launch_intent = rwhatsapp_core::send_intent_from_args(std::env::args());
     #[cfg(target_family = "wasm")]
-    let launch_intent: Option<oxidezap_core::SendIntent> = None;
+    let launch_intent: Option<rwhatsapp_core::SendIntent> = None;
     #[cfg(not(target_family = "wasm"))]
     if let Some(intent) = &launch_intent
         && crate::session::relay_open_chat(intent)
@@ -123,14 +145,14 @@ fn main() {
     crate::platform::with_downloaded_fonts(move || open_the_window(launch_intent));
 }
 
-fn open_the_window(launch_intent: Option<oxidezap_core::SendIntent>) {
+fn open_the_window(launch_intent: Option<rwhatsapp_core::SendIntent>) {
     let launch = move |cx: &mut App| {
         // Before anything asks for one: a page's text system starts empty and
         // resolving a font it has not been given is a panic, not a fallback.
         crate::platform::fonts(cx);
         cx.set_app_identity(crate::platform::window_identity::APP_ID, "RWhatsapp");
         gpui_component::init(cx);
-        // Reads ~/.config/oxidezap/theme.json over a preset. Cannot fail: a
+        // Reads ~/.config/rwhatsapp/theme.json over a preset. Cannot fail: a
         // missing or malformed file resolves to the product default and
         // reports what it could not honour in Settings.
         theme::init(cx);

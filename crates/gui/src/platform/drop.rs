@@ -238,7 +238,7 @@ mod tests {
     #[test]
     fn a_dropped_file_enters_the_shared_picker_result() {
         let path = std::env::temp_dir().join(format!(
-            "oxidezap-drop-test-{}-upload.bin",
+            "rwhatsapp-drop-test-{}-upload.bin",
             std::process::id()
         ));
         let expected_name = path
@@ -254,7 +254,7 @@ mod tests {
         assert_eq!(chosen.files.len(), 1);
         assert_eq!(chosen.files[0].file_name, expected_name);
         assert_eq!(chosen.files[0].bytes, b"test payload");
-        assert_eq!(chosen.files[0].kind, oxidezap_core::OutgoingMedia::Document);
+        assert_eq!(chosen.files[0].kind, rwhatsapp_core::OutgoingMedia::Document);
     }
 
     #[test]

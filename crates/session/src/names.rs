@@ -29,8 +29,8 @@ use std::sync::Mutex;
 
 use anyhow::Result;
 use log::warn;
-use oxidezap_chat_store::ChatStore;
-use oxidezap_core::fallback_chat_name;
+use rwhatsapp_chat_store::ChatStore;
+use rwhatsapp_core::fallback_chat_name;
 use whatsapp_rust::client::Client;
 use whatsapp_rust::lid_pn_cache::LidPnEntry;
 use whatsapp_rust::wacore_binary::jid::{Jid, JidExt};

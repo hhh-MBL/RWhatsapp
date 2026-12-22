@@ -21,9 +21,9 @@ The GUI, chat previews and CLI message DTO use the same membership sentence.
 
 ## Protocol evidence
 
-Checked on 2026-10-27 against [whatspec eb16f595](https://github.com/oxidezap/whatspec/tree/eb16f595d455d8b0b3f7966a59444f4f9894c127),
+Checked on 2026-10-27 against [whatspec eb16f595](https://github.com/rwhatsapp/whatspec/tree/eb16f595d455d8b0b3f7966a59444f4f9894c127),
 schema 4.4.0, WhatsApp Web 2.3000.1047483476. All 579 bundle sizes and SHA-256 hashes
-matched that commit's lock. The [release asset](https://github.com/oxidezap/whatspec/releases/download/bundle-store/bundles-2.3000.1047483476-05609307e68b0f6ccfd2a121a573049999e38b752cfe7155ebbe5c661805751b.tar.xz)
+matched that commit's lock. The [release asset](https://github.com/rwhatsapp/whatspec/releases/download/bundle-store/bundles-2.3000.1047483476-05609307e68b0f6ccfd2a121a573049999e38b752cfe7155ebbe5c661805751b.tar.xz)
 has SHA-256 `22243b9c2ff18a66cea8fd66551821fe0f9f09786d107e2be8284637db86c349`.
 
 AST extraction found one `WAWebHandleGroupNotification` definition at byte range

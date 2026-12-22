@@ -13,7 +13,7 @@ use gpui_component::ActiveTheme as _;
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::{Disableable as _, Icon, IconName, Selectable as _, Sizable as _};
 
-use oxidezap_core::LogLevel;
+use rwhatsapp_core::LogLevel;
 
 use crate::app::{SettingsSection, WhatsAppApp};
 use crate::components::ProductIcon;
@@ -220,7 +220,7 @@ fn empty(what: &'static str, metrics: Metrics, cx: &App) -> impl IntoElement + u
 /// folder belongs to whichever daemon is running the plugins, and adding to
 /// it and re-reading it are things every front end asks that daemon for. A
 /// desktop window's Reload is also for somebody who has just dropped a
-/// `.wasm` beside `oxidezapd` by hand; a follower tab's is for somebody whose
+/// `.wasm` beside `rwhatsapp-daemon` by hand; a follower tab's is for somebody whose
 /// host is another tab.
 ///
 /// With a line saying what Reload does, because "reload" over a list of
@@ -430,51 +430,163 @@ fn notifications(
     metrics: Metrics,
     cx: &App,
 ) -> AnyElement {
+    use crate::app::NotificationMute;
+
     let sounds_on = app.notification_sounds_enabled();
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    let current_mute = app.notification_mute();
+    let is_muted = current_mute.is_active_at(now_ms);
+    let mute_status = current_mute.status_label(now_ms);
+
+    let durations = [
+        ("mute-1h", "1 hour", Some(NotificationMute::ONE_HOUR_MS)),
+        ("mute-5h", "5 hours", Some(NotificationMute::FIVE_HOURS_MS)),
+        ("mute-1d", "1 day", Some(NotificationMute::ONE_DAY_MS)),
+        ("mute-1w", "1 week", Some(NotificationMute::ONE_WEEK_MS)),
+        ("mute-forever", "Forever", None),
+    ];
+
+    let mute_card = div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .gap(metrics.space_md())
+        .p(metrics.space_lg())
+        .rounded(metrics.radius_md())
+        .bg(cx.theme().secondary)
+        .border_1()
+        .border_color(cx.theme().border)
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(metrics.space_md())
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(metrics.space_xxs())
+                        .child(
+                            div()
+                                .text_size(metrics.text_body())
+                                .font_weight(gpui::FontWeight::MEDIUM)
+                                .text_color(cx.theme().foreground)
+                                .child("Disable notifications"),
+                        )
+                        .child(
+                            div()
+                                .text_size(metrics.text_small())
+                                .text_color(cx.theme().muted_foreground)
+                                .child(mute_status),
+                        ),
+                )
+                .when(is_muted, |el| {
+                    let entity = entity.clone();
+                    el.child(
+                        Button::new("notifications-unmute")
+                            .label("Turn back on")
+                            .primary()
+                            .small()
+                            .cursor_pointer()
+                            .on_click(move |_, _window, cx| {
+                                entity.update(cx, |app, cx| {
+                                    app.set_notification_mute(NotificationMute::Off, cx);
+                                });
+                            }),
+                    )
+                }),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(metrics.space_sm())
+                .children(durations.into_iter().map(|(id, text, delta_ms)| {
+                    let entity = entity.clone();
+                    let is_selected = matches!(
+                        (current_mute, delta_ms),
+                        (NotificationMute::Forever, None)
+                    );
+                    Button::new(id)
+                        .label(text)
+                        .outline()
+                        .small()
+                        .selected(is_selected)
+                        .cursor_pointer()
+                        .on_click(move |_, _window, cx| {
+                            let target = match delta_ms {
+                                Some(ms) => NotificationMute::Until(
+                                    chrono::Utc::now().timestamp_millis().saturating_add(ms),
+                                ),
+                                None => NotificationMute::Forever,
+                            };
+                            entity.update(cx, |app, cx| {
+                                app.set_notification_mute(target, cx);
+                            });
+                        })
+                })),
+        )
+        .child(
+            div()
+                .text_size(metrics.text_meta())
+                .text_color(cx.theme().muted_foreground)
+                .child("Silences incoming message popups and sounds. Remembered even if you close RWhatsapp or restart your PC."),
+        );
+
+    let sounds_card = div()
+        .w_full()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(metrics.space_lg())
+        .p(metrics.space_lg())
+        .rounded(metrics.radius_md())
+        .bg(cx.theme().secondary)
+        .border_1()
+        .border_color(cx.theme().border)
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(metrics.space_xxs())
+                .child(
+                    div()
+                        .text_size(metrics.text_body())
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .text_color(cx.theme().foreground)
+                        .child("Notification sounds"),
+                )
+                .child(
+                    div()
+                        .text_size(metrics.text_small())
+                        .text_color(cx.theme().muted_foreground)
+                        .child("Play a chime for incoming notifications. Turn off to mute sounds while still seeing notifications."),
+                ),
+        )
+        .child(
+            gpui_component::switch::Switch::new("settings-notification-sounds")
+                .checked(sounds_on)
+                .on_click(move |checked: &bool, _window, cx| {
+                    let enabled = *checked;
+                    entity.update(cx, |app, cx| {
+                        app.set_notification_sounds_enabled(enabled, cx);
+                    });
+                }),
+        );
+
     group(
         label(crate::tr!(Notifications), metrics, cx),
         div()
-            .w_full()
             .flex()
-            .items_center()
-            .justify_between()
+            .flex_col()
             .gap(metrics.space_lg())
-            .p(metrics.space_lg())
-            .rounded(metrics.radius_md())
-            .bg(cx.theme().secondary)
-            .border_1()
-            .border_color(cx.theme().border)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap(metrics.space_xxs())
-                    .child(
-                        div()
-                            .text_size(metrics.text_body())
-                            .font_weight(gpui::FontWeight::MEDIUM)
-                            .text_color(cx.theme().foreground)
-                            .child("Notification sounds"),
-                    )
-                    .child(
-                        div()
-                            .text_size(metrics.text_small())
-                            .text_color(cx.theme().muted_foreground)
-                            .child("Play a chime for incoming notifications. Turn off to mute sounds while still seeing notifications."),
-                    ),
-            )
-            .child(
-                gpui_component::switch::Switch::new("settings-notification-sounds")
-                    .checked(sounds_on)
-                    .on_click(move |checked: &bool, _window, cx| {
-                        let enabled = *checked;
-                        entity.update(cx, |app, cx| {
-                            app.set_notification_sounds_enabled(enabled, cx);
-                        });
-                    }),
-            ),
+            .child(mute_card)
+            .child(sounds_card),
         metrics,
     )
     .into_any_element()
@@ -865,13 +977,13 @@ fn advanced(
 }
 
 fn diagnostics(entity: Entity<WhatsAppApp>, metrics: Metrics, cx: &App) -> AnyElement {
-    let active = oxidezap_logging::current();
+    let active = rwhatsapp_logging::current();
     // A level given for this run from outside — `RUST_LOG` on a desktop,
     // `?log=` in a page — is what the process *started* at. Said rather than
     // hidden: without it, a stored choice that a launch argument overrode
     // looks like a control that did not work.
-    let forced = oxidezap_logging::forced();
-    let kept = oxidezap_logging::location();
+    let forced = rwhatsapp_logging::forced();
+    let kept = rwhatsapp_logging::location();
 
     group(
         label(crate::tr!(Diagnostics), metrics, cx),
@@ -930,7 +1042,7 @@ fn diagnostics(entity: Entity<WhatsAppApp>, metrics: Metrics, cx: &App) -> AnyEl
                         .child(format!(
                             "{} asked for {forced} when this started; the level above is \
                              what is in force now.",
-                            oxidezap_logging::forced_by(),
+                            rwhatsapp_logging::forced_by(),
                         )),
                 )
             }),

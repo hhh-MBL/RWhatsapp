@@ -19,7 +19,7 @@ pub use std::sync::Arc;
 
 pub use chrono::{DateTime, Datelike, TimeZone, Utc};
 pub use diesel::RunQueryDsl;
-pub use oxidezap_chat_store::{
+pub use rwhatsapp_chat_store::{
     ChatCursor, ChatStore, MessageCursor, MessageKind, MessageStatus, StoreChange, db_err,
 };
 pub use std::time::Duration;

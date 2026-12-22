@@ -6,7 +6,7 @@
 //! the whole of that rule.
 
 use super::Backing;
-use oxidezap_core::AccountId;
+use rwhatsapp_core::AccountId;
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
@@ -231,7 +231,7 @@ impl Origin {
 }
 
 /// What every document this host keeps is named under.
-const PREFIX: &str = "oxidezap.plugin.";
+const PREFIX: &str = "rwhatsapp.plugin.";
 
 fn prefix(account: AccountId) -> String {
     if account == AccountId::LEGACY {

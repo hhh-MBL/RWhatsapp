@@ -4,7 +4,7 @@ use super::*;
 use gpui::{SharedString, img};
 use gpui_component::scroll::Scrollbar;
 use gpui_component::{Selectable as _, popover::Popover};
-use oxidezap_core::{MediaContent, MediaType};
+use rwhatsapp_core::{MediaContent, MediaType};
 
 use crate::retained_image::RetainedImage;
 

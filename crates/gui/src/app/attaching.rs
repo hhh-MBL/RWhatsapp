@@ -8,7 +8,7 @@
 //! [`crate::platform::picker`], staging is the media cache, and both are one
 //! question with two answers behind them.
 
-use oxidezap_core::OutgoingMedia;
+use rwhatsapp_core::OutgoingMedia;
 
 use gpui_component::input::{InputEvent, InputState};
 
@@ -704,8 +704,8 @@ impl WhatsAppApp {
 fn echo_of(
     file: &crate::platform::picker::Picked,
     kind: OutgoingMedia,
-) -> oxidezap_core::MediaContent {
-    use oxidezap_core::MediaContent;
+) -> rwhatsapp_core::MediaContent {
+    use rwhatsapp_core::MediaContent;
 
     match kind {
         OutgoingMedia::Image => {
@@ -756,7 +756,7 @@ fn image_size(bytes: &[u8]) -> (Option<u32>, Option<u32>) {
 
 #[cfg(test)]
 mod tests {
-    use oxidezap_core::{MediaType, OutgoingMedia};
+    use rwhatsapp_core::{MediaType, OutgoingMedia};
 
     use super::echo_of;
     use crate::platform::picker::{Picked, kind_for};

@@ -5,13 +5,13 @@
 //! updates in the pane the conversation would otherwise occupy.
 //!
 //! Only the *selection* lives here. What there is to select is derived from
-//! the broadcast's messages by [`oxidezap_core::StatusFeed`], rebuilt when
+//! the broadcast's messages by [`rwhatsapp_core::StatusFeed`], rebuilt when
 //! they change rather than mirrored into a second copy that could disagree
 //! with the first.
 
 use gpui::{AppContext as _, Context, Entity, Window};
 use gpui_component::input::{InputEvent, InputState};
-use oxidezap_core::{
+use rwhatsapp_core::{
     ChatMessage, MediaType, QuotedKind, QuotedMessage, STATUS_BROADCAST_JID, StatusFeed,
 };
 
@@ -68,8 +68,8 @@ impl Destination {
         self != Self::Status
     }
 
-    pub fn matches(self, chat: &oxidezap_core::Chat) -> bool {
-        use oxidezap_core::GroupHierarchy;
+    pub fn matches(self, chat: &rwhatsapp_core::Chat) -> bool {
+        use rwhatsapp_core::GroupHierarchy;
         if chat.is_status {
             return self == Self::Status;
         }
@@ -212,7 +212,7 @@ impl StatusPane {
 /// nothing local may set it. Nothing should put one in the set either — this
 /// is the second lock on the same door.
 fn apply_watched(
-    chat: &mut oxidezap_core::Chat,
+    chat: &mut rwhatsapp_core::Chat,
     watched: &std::collections::HashSet<String>,
 ) -> usize {
     let mut marked = 0;
@@ -334,7 +334,7 @@ impl WhatsAppApp {
         let chat = self.chats.iter().find(|chat| chat.is_status);
         let count = chat.map_or(0, |chat| chat.messages.len());
 
-        let now = oxidezap_core::time::now_utc();
+        let now = rwhatsapp_core::time::now_utc();
         let mut cache = self.status_feed_cache.borrow_mut();
         // Count alone cannot see an update lapsing: nothing was added or
         // removed, the clock simply passed it.
@@ -380,7 +380,7 @@ impl WhatsAppApp {
         // Saturating, and never zero: a lapse already past still needs one
         // turn of the loop to be noticed, and a negative duration would make
         // the timer fire in a tight loop.
-        let wait = (when - oxidezap_core::time::now_utc())
+        let wait = (when - rwhatsapp_core::time::now_utc())
             .to_std()
             .unwrap_or(std::time::Duration::ZERO)
             .max(std::time::Duration::from_secs(1));
@@ -473,7 +473,7 @@ impl WhatsAppApp {
         )
         .detach();
 
-        let key = oxidezap_core::StatusPostKey::wire_key(&message.id, author, message.is_from_me);
+        let key = rwhatsapp_core::StatusPostKey::wire_key(&message.id, author, message.is_from_me);
         self.status_reply = Some(StatusReply {
             feed_id: message.id.clone(),
             feed_author: author.to_owned(),
@@ -485,7 +485,7 @@ impl WhatsAppApp {
                     if message.sender == author {
                         author_name.to_owned()
                     } else {
-                        oxidezap_core::fallback_sender_name(&message.sender).into_owned()
+                        rwhatsapp_core::fallback_sender_name(&message.sender).into_owned()
                     }
                 }),
                 preview: message.content.clone(),
@@ -610,15 +610,15 @@ impl WhatsAppApp {
                         if let Some(file) = chosen.files.into_iter().find(|file| {
                             matches!(
                                 file.kind,
-                                oxidezap_core::OutgoingMedia::Image
-                                    | oxidezap_core::OutgoingMedia::Video
+                                rwhatsapp_core::OutgoingMedia::Image
+                                    | rwhatsapp_core::OutgoingMedia::Video
                             )
                         }) {
                             // A still is a second copy of the picture, so only
                             // a modest one is drawn; the file itself is sent
                             // either way.
                             const PREVIEW_LIMIT: usize = 16 * 1024 * 1024;
-                            let preview = (file.kind == oxidezap_core::OutgoingMedia::Image
+                            let preview = (file.kind == rwhatsapp_core::OutgoingMedia::Image
                                 && file.bytes.len() <= PREVIEW_LIMIT)
                                 .then(|| crate::utils::mime_to_image_format(&file.mime_type))
                                 .flatten()
@@ -1139,7 +1139,7 @@ impl WhatsAppApp {
     /// The update on screen and its media, whatever state that media is in.
     ///
     /// `None` for a text status, which has none.
-    fn shown_status_media(&self) -> Option<(String, oxidezap_core::MediaContent)> {
+    fn shown_status_media(&self) -> Option<(String, rwhatsapp_core::MediaContent)> {
         let author_jid = self.status_pane.author()?.to_string();
         let feed = self.status_feed();
         let author = feed.author(&author_jid)?;
@@ -1161,7 +1161,7 @@ mod tests {
 
     #[test]
     fn destinations_separate_channels_and_community_containers_but_keep_child_conversations() {
-        use oxidezap_core::{Chat, GroupHierarchy, SubgroupKind};
+        use rwhatsapp_core::{Chat, GroupHierarchy, SubgroupKind};
         let direct = Chat::new("peer@example.invalid".into());
         let channel = Chat::new("channel@newsletter".into());
         let mut parent = Chat::new("community@g.us".into());
@@ -1196,9 +1196,9 @@ mod tests {
         assert!(!Destination::Communities.matches(&parent));
     }
 
-    fn update(id: &str, read: bool) -> oxidezap_core::ChatMessage {
+    fn update(id: &str, read: bool) -> rwhatsapp_core::ChatMessage {
         let mut message =
-            oxidezap_core::ChatMessage::new_outgoing(id.to_string(), "hi".to_string());
+            rwhatsapp_core::ChatMessage::new_outgoing(id.to_string(), "hi".to_string());
         message.is_from_me = false;
         message.is_read = read;
         message
@@ -1210,7 +1210,7 @@ mod tests {
     /// why the prune cannot be read off this.
     #[test]
     fn applying_a_view_marks_only_what_still_needs_it() {
-        let mut chat = oxidezap_core::Chat::new(STATUS_BROADCAST_JID.to_string());
+        let mut chat = rwhatsapp_core::Chat::new(STATUS_BROADCAST_JID.to_string());
         chat.messages = vec![
             update("AGREED", true),
             update("OURS", false),
@@ -1235,7 +1235,7 @@ mod tests {
     /// it, however the id got into the set.
     #[test]
     fn a_view_never_touches_one_of_our_own_updates() {
-        let mut chat = oxidezap_core::Chat::new(STATUS_BROADCAST_JID.to_string());
+        let mut chat = rwhatsapp_core::Chat::new(STATUS_BROADCAST_JID.to_string());
         let mut ours = update("MINE", false);
         ours.is_from_me = true;
         chat.messages = vec![ours];

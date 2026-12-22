@@ -18,9 +18,9 @@ use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIc
 use super::TrayHub;
 use crate::state::TrayState;
 
-const OPEN_ID: &str = "oxidezap-open";
-const HIDE_ID: &str = "oxidezap-hide";
-const QUIT_ID: &str = "oxidezap-quit";
+const OPEN_ID: &str = "rwhatsapp-open";
+const HIDE_ID: &str = "rwhatsapp-hide";
+const QUIT_ID: &str = "rwhatsapp-quit";
 
 /// A menu-bar presence, owned by the main thread and no other.
 ///
@@ -105,9 +105,9 @@ fn build(initial: &TrayState) -> Result<(TrayIcon, MenuItem), String> {
     // the tooltip uses, so the menu answers "is it working" before anything
     // is clicked.
     let status = MenuItem::new(initial.single_line(), false, None);
-    let open = MenuItem::with_id(OPEN_ID, "Open OxideZap", true, None);
+    let open = MenuItem::with_id(OPEN_ID, "Open RWhatsapp", true, None);
     let hide = MenuItem::with_id(HIDE_ID, "Hide Window", true, None);
-    let quit = MenuItem::with_id(QUIT_ID, "Quit OxideZap", true, None);
+    let quit = MenuItem::with_id(QUIT_ID, "Quit RWhatsapp", true, None);
     menu.append(&status)
         .and_then(|_| menu.append(&PredefinedMenuItem::separator()))
         .and_then(|_| menu.append(&open))
@@ -121,7 +121,7 @@ fn build(initial: &TrayState) -> Result<(TrayIcon, MenuItem), String> {
     // reachable only by a right click, which a trackpad user does not have to
     // hand, and a click that did nothing visible read as a dead icon.
     let tray = TrayIconBuilder::new()
-        .with_id("oxidezap")
+        .with_id("rwhatsapp")
         .with_menu_on_left_click(true)
         .with_tooltip(initial.single_line())
         .with_menu(Box::new(menu))

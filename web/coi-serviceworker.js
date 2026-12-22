@@ -76,16 +76,16 @@ if (typeof window === "undefined") {
     // a click must never be sent to whichever tab happens to be focused.
     const notificationClients = new Map();
     self.addEventListener("message", (event) => {
-        const id = event.data?.oxidezapClientId;
+        const id = event.data?.rwhatsappClientId;
         if (typeof id === "string" && event.source?.id) {
             notificationClients.set(id, event.source.id);
         }
     });
 
     self.addEventListener("notificationclick", (event) => {
-        const tag = event.notification.data?.oxidezapTag;
-        const origin = event.notification.data?.oxidezapClientId;
-        if (typeof tag !== "string" || !tag.startsWith("oxidezap-chat-")) {
+        const tag = event.notification.data?.rwhatsappTag;
+        const origin = event.notification.data?.rwhatsappClientId;
+        if (typeof tag !== "string" || !tag.startsWith("rwhatsapp-chat-")) {
             return;
         }
         event.notification.close();
@@ -97,8 +97,8 @@ if (typeof window === "undefined") {
             if (page) {
                 await page.focus();
                 page.postMessage({
-                    oxidezapNotificationTag: tag,
-                    oxidezapAccountEpoch: event.notification.data?.oxidezapAccountEpoch,
+                    rwhatsappNotificationTag: tag,
+                    rwhatsappAccountEpoch: event.notification.data?.rwhatsappAccountEpoch,
                 });
             } else {
                 // The originating tab is gone. Open the application but do

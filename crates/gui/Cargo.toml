@@ -1,7 +1,7 @@
 [package]
-name = "oxidezap-gui"
+name = "rwhatsapp-gui"
 description = "Unofficial WhatsApp client: GPUI front end"
-version = "0.4.26"
+version = "0.4.30"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -24,7 +24,7 @@ path = "src/main.rs"
 # for `web_sys::VideoDecoder` now, and the container was never the problem
 # there — the codec was. So they are shared, and they are real bytes in the
 # bundle rather than something LTO removes, which is the cost of the feature.
-# Voice notes are Opus and live in `oxidezap-audio`, so only the AAC codec and
+# Voice notes are Opus and live in `rwhatsapp-audio`, so only the AAC codec and
 # the ISO-MP4 reader are ever reachable; every other format symphonia can
 # register is dead weight in the probe tables.
 mp4 = "0.14.0"
@@ -47,16 +47,16 @@ image = { version = "0.25.10", default-features = false, features = ["png", "jpe
 indexmap = "2.14.2"
 log = { workspace = true }
 
-oxidezap-audio = { workspace = true }
+rwhatsapp-audio = { workspace = true }
 # Settings validates advertised modes using the capture capability's exact codec limits.
-oxidezap-video = { workspace = true }
-oxidezap-core = { workspace = true }
+rwhatsapp-video = { workspace = true }
+rwhatsapp-core = { workspace = true }
 # The daemon's protocol, not the session itself: this front end has not owned
 # a WhatsApp connection since the daemon took it over.
-oxidezap-ipc = { workspace = true, features = ["legacy-protocol"] }
+rwhatsapp-ipc = { workspace = true, features = ["legacy-protocol"] }
 # The log level: one place decides where it is kept and how it is changed
 # while the process runs, because the daemon reads the same answer.
-oxidezap-logging = { workspace = true }
+rwhatsapp-logging = { workspace = true }
 portable-atomic = { workspace = true }
 # `image` and nothing else. The crate's defaults add two more renderers this
 # file has never asked for — an SVG one and a `pic`/troff one — and the whole
@@ -127,14 +127,14 @@ objc2-user-notifications = { version = "0.3.2", default-features = false, featur
 # running in this address space — so the rule this looks like it breaks holds
 # exactly as before. There is one session per user, and the window owns none
 # of it.
-oxidezap-daemon = { workspace = true }
+rwhatsapp-daemon = { workspace = true }
 # One tab has to be able to tell itself apart from another; see `front_end_id`.
 getrandom = { workspace = true }
 # `setTimeout`, as a future, with the worker fallback the window's own copy
 # never had. Web only: the desktop half of `platform::clock` is `smol`'s
 # timer, which needs no runtime, and the shared one waits on a Tokio wheel the
 # window has nowhere to put.
-oxidezap-platform = { workspace = true }
+rwhatsapp-platform = { workspace = true }
 # The oneshot behind "wait for the file dialog to end"; see `platform/plugins.rs`.
 futures-channel = "0.3.34"
 js-sys = "0.3.106"
@@ -213,7 +213,7 @@ web-sys = { version = "0.3.106", features = [
 gpui = { package = "gpui-fast", version = "0.1.13", features = ["test-support"] }
 gpui_wgpu = { package = "gpui-fast-wgpu", version = "0.1.13", features = ["test-support"] }
 # The same synthetic chats and messages every crate above core tests against.
-oxidezap-core = { workspace = true, features = ["fixtures"] }
+rwhatsapp-core = { workspace = true, features = ["fixtures"] }
 
 [lints]
 workspace = true

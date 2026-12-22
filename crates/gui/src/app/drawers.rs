@@ -15,8 +15,8 @@ use gpui::{
 use gpui_component::ActiveTheme as _;
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::{Icon, IconName, Sizable as _};
-use oxidezap_core::{ChatMessage, MediaType, MessageStatus};
-use oxidezap_ipc::wire::request::ClientRequest as Req;
+use rwhatsapp_core::{ChatMessage, MediaType, MessageStatus};
+use rwhatsapp_ipc::wire::request::ClientRequest as Req;
 
 use super::{ChatOpen, Panel, WhatsAppApp};
 use crate::components::{Avatar, ProductIcon, parts, status_ticks, text_direction};
@@ -64,7 +64,7 @@ pub enum RightDrawer {
 /// queried directly from the daemon's SQLite store via `Req::SearchMessages`.
 #[derive(Default)]
 pub(super) struct ChatMediaIndex {
-    pub messages: Vec<oxidezap_ipc::wire::dto::MessageDto>,
+    pub messages: Vec<rwhatsapp_ipc::wire::dto::MessageDto>,
     pub thumbnails: HashMap<String, Arc<gpui::RenderImage>>,
     pub local_paths: HashMap<String, PathBuf>,
     pub hydrating_thumbs: bool,
@@ -310,7 +310,7 @@ impl WhatsAppApp {
                     },
                     None,
                 );
-                let Ok(oxidezap_ipc::wire::response::DaemonResponse::Messages {
+                let Ok(rwhatsapp_ipc::wire::response::DaemonResponse::Messages {
                     messages,
                     next_cursor,
                 }) = reply
@@ -421,7 +421,7 @@ impl WhatsAppApp {
                             return (req_id, None, Some(render));
                         }
 
-                        if let Ok(oxidezap_ipc::wire::response::DaemonResponse::MediaDownloaded {
+                        if let Ok(rwhatsapp_ipc::wire::response::DaemonResponse::MediaDownloaded {
                             local_path,
                             ..
                         }) = super::desktop::execute(
@@ -451,7 +451,7 @@ impl WhatsAppApp {
                             },
                             None,
                         );
-                        let Ok(oxidezap_ipc::wire::response::DaemonResponse::MediaDownloaded {
+                        let Ok(rwhatsapp_ipc::wire::response::DaemonResponse::MediaDownloaded {
                             local_path,
                             ..
                         }) = reply
@@ -562,7 +562,7 @@ impl WhatsAppApp {
         else {
             return false;
         };
-        let dto = oxidezap_ipc::wire::dto::MessageDto {
+        let dto = rwhatsapp_ipc::wire::dto::MessageDto {
             id: id.into(),
             chat_jid: jid.into(),
             sender_jid: message.sender.clone(),
@@ -570,7 +570,7 @@ impl WhatsAppApp {
             timestamp_ms: message.timestamp.timestamp_millis(),
             text: media.caption.clone(),
             kind: "video".into(),
-            media: Some(oxidezap_ipc::wire::dto::MediaDto {
+            media: Some(rwhatsapp_ipc::wire::dto::MediaDto {
                 mime_type: media.mime_type.clone(),
                 filename: media.file_name.clone(),
                 ..Default::default()
@@ -584,7 +584,7 @@ impl WhatsAppApp {
     pub fn open_drawer_media_item(
         &mut self,
         chat_jid: String,
-        dto: oxidezap_ipc::wire::dto::MessageDto,
+        dto: rwhatsapp_ipc::wire::dto::MessageDto,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -637,7 +637,7 @@ impl WhatsAppApp {
                     },
                     None,
                 );
-                let oxidezap_ipc::wire::response::DaemonResponse::MediaDownloaded {
+                let rwhatsapp_ipc::wire::response::DaemonResponse::MediaDownloaded {
                     local_path,
                     ..
                 } = reply?
@@ -699,7 +699,7 @@ impl WhatsAppApp {
                 if let Some(ts) = chrono::DateTime::from_timestamp_millis(dto.timestamp_ms) {
                     msg.timestamp = ts;
                 }
-                msg.media = Some(oxidezap_core::MediaContent {
+                msg.media = Some(rwhatsapp_core::MediaContent {
                     media_type,
                     mime_type,
                     data: Arc::new(bytes),
@@ -1194,7 +1194,7 @@ impl WhatsAppApp {
         let is_archived = chat.archived;
         let is_muted = chat
             .muted_until
-            .is_some_and(|t| t > oxidezap_core::time::now_utc());
+            .is_some_and(|t| t > rwhatsapp_core::time::now_utc());
         let is_favorite = self.is_chat_favorite(&chat.jid);
         let starred_in_chat = self.starred_messages.count_in(&chat.jid);
 
@@ -1247,7 +1247,7 @@ impl WhatsAppApp {
 
         // Find groups in common (for 1:1 contacts)
         let peer_user = chat.jid.split('@').next().unwrap_or("");
-        let common_groups: Vec<&oxidezap_core::Chat> = if !is_group && !peer_user.is_empty() {
+        let common_groups: Vec<&rwhatsapp_core::Chat> = if !is_group && !peer_user.is_empty() {
             self.chats
                 .iter()
                 .map(|c| c.as_ref())
@@ -2110,7 +2110,7 @@ impl WhatsAppApp {
 
         match receipt_report {
             Some(Ok(report)) => {
-                use oxidezap_ipc::MessageReceiptStatus as S;
+                use rwhatsapp_ipc::MessageReceiptStatus as S;
                 let played: Vec<_> = report.rows.iter().filter(|r| r.status == S::Played).collect();
                 let read: Vec<_> = report.rows.iter().filter(|r| r.status == S::Read).collect();
                 let delivered: Vec<_> = report

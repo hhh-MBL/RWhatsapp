@@ -1,6 +1,6 @@
 """Package Noto's PNG artwork as sbix for Swash, CoreText and DirectWrite.
 
-Usage: python3 make-font.py NotoColorEmoji.ttf OxideZapEmoji.ttf
+Usage: python3 make-font.py NotoColorEmoji.ttf RWhatsappEmoji.ttf
 Requires fonttools==4.46.0, only when regenerating this checked-in asset.
 """
 
@@ -37,7 +37,7 @@ def convert(source, destination):
     del font["CBDT"], font["CBLC"]
     # GPUI requires a primary face to supply 'm' for its width measurement.
     # This empty metric glyph is never used to display ordinary message text.
-    metric = "oxidezapMetricM"
+    metric = "rwhatsappMetricM"
     font.setGlyphOrder(font.getGlyphOrder() + [metric])
     font["hmtx"].metrics[metric] = (font["head"].unitsPerEm // 2, 0)
     if "vmtx" in font:
@@ -52,7 +52,7 @@ def convert(source, destination):
     builder.setupMaxp()
     for record in font["name"].names:
         if record.nameID in (1, 4, 16):
-            record.string = "OxideZap Emoji".encode(record.getEncoding())
+            record.string = "RWhatsapp Emoji".encode(record.getEncoding())
     # gpui-fast 0.1.13 selects Swash's RGBA rasterization by this PostScript
     # identifier. Keep it while giving the modified font its own family name.
     font.save(destination)

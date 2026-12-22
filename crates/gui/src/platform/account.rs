@@ -1,6 +1,6 @@
 //! The account this frontend resumes after reopening.
 
-use oxidezap_core::AccountId;
+use rwhatsapp_core::AccountId;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,8 +72,8 @@ impl AccountSelection {
 fn selection_key(path: &str, daemon: Option<&str>) -> String {
     let source = daemon.map(|url| url.split('?').next().unwrap_or(url));
     match source {
-        Some(url) => format!("oxidezap:account-selection:{path}:daemon:{url}"),
-        None => format!("oxidezap:account-selection:{path}:embedded"),
+        Some(url) => format!("rwhatsapp:account-selection:{path}:daemon:{url}"),
+        None => format!("rwhatsapp:account-selection:{path}:embedded"),
     }
 }
 
@@ -153,16 +153,16 @@ mod tab_selection {
                 .active
         };
         let first = new_tab();
-        assert_eq!(active(&first), oxidezap_core::AccountId::LEGACY);
+        assert_eq!(active(&first), rwhatsapp_core::AccountId::LEGACY);
         let second = new_tab();
         save(&second, r#"{"active":2,"retained":1}"#).unwrap();
-        assert_eq!(active(&first), oxidezap_core::AccountId::LEGACY);
-        assert_eq!(active(&second), oxidezap_core::AccountId::new(2).unwrap());
+        assert_eq!(active(&first), rwhatsapp_core::AccountId::LEGACY);
+        assert_eq!(active(&second), rwhatsapp_core::AccountId::new(2).unwrap());
         let third = new_tab();
-        assert_eq!(active(&third), oxidezap_core::AccountId::new(2).unwrap());
+        assert_eq!(active(&third), rwhatsapp_core::AccountId::new(2).unwrap());
         save(&second, r#"{"active":1,"retained":null}"#).unwrap();
-        assert_eq!(active(&third), oxidezap_core::AccountId::new(2).unwrap());
-        assert_eq!(active(&new_tab()), oxidezap_core::AccountId::LEGACY);
+        assert_eq!(active(&third), rwhatsapp_core::AccountId::new(2).unwrap());
+        assert_eq!(active(&new_tab()), rwhatsapp_core::AccountId::LEGACY);
     }
 }
 
@@ -223,7 +223,7 @@ mod imp {
     #[test]
     fn selection_documents_survive_reopening_and_atomic_replacement() {
         let path = std::env::temp_dir().join(format!(
-            "oxidezap-selection-fixture-{}.json",
+            "rwhatsapp-selection-fixture-{}.json",
             std::process::id()
         ));
         let first = r#"{"active":2,"retained":1}"#;
@@ -231,8 +231,8 @@ mod imp {
         assert_eq!(read_from(&path).unwrap().as_deref(), Some(first));
         let selection: super::AccountSelection =
             serde_json::from_str(&read_from(&path).unwrap().unwrap()).unwrap();
-        assert_eq!(selection.active, oxidezap_core::AccountId::new(2).unwrap());
-        assert_eq!(selection.retained, Some(oxidezap_core::AccountId::LEGACY));
+        assert_eq!(selection.active, rwhatsapp_core::AccountId::new(2).unwrap());
+        assert_eq!(selection.retained, Some(rwhatsapp_core::AccountId::LEGACY));
         let second = r#"{"active":1,"retained":null}"#;
         write_to(&path, second).unwrap();
         assert_eq!(read_from(&path).unwrap().as_deref(), Some(second));
@@ -249,10 +249,10 @@ mod imp {
             .map_err(|_| "session storage is unavailable")?
             .ok_or("session storage is unavailable")?;
         let location = window.location();
-        let endpoint = match oxidezap_ipc::web::named_daemon() {
-            oxidezap_ipc::web::NamedDaemon::Nobody => None,
-            oxidezap_ipc::web::NamedDaemon::Named(url) => Some(url),
-            oxidezap_ipc::web::NamedDaemon::Rejected(_) => Some("rejected".to_owned()),
+        let endpoint = match rwhatsapp_ipc::web::named_daemon() {
+            rwhatsapp_ipc::web::NamedDaemon::Nobody => None,
+            rwhatsapp_ipc::web::NamedDaemon::Named(url) => Some(url),
+            rwhatsapp_ipc::web::NamedDaemon::Rejected(_) => Some("rejected".to_owned()),
         };
         let key = super::selection_key(
             &location.pathname().unwrap_or_default(),

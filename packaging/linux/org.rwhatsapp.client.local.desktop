@@ -1,14 +1,14 @@
 [Desktop Entry]
 Type=Application
-Name=OxideZap
+Name=RWhatsapp
 GenericName=WhatsApp client
 Comment=Unofficial WhatsApp client
-Exec=oxidezap %u
-TryExec=oxidezap
-Icon=org.oxidezap.client.local
+Exec=rwhatsapp %u
+TryExec=rwhatsapp
+Icon=org.rwhatsapp.client.local
 # The window's app id (APP_ID in crates/gui/src/platform/window_identity.rs) is this file's
 # name, which is how Wayland docks pair the window with this entry and its icon.
-StartupWMClass=org.oxidezap.client.local
+StartupWMClass=org.rwhatsapp.client.local
 Terminal=false
 Categories=Network;InstantMessaging;Chat;
 Keywords=WhatsApp;Chat;Messenger;

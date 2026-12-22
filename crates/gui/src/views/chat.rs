@@ -20,7 +20,7 @@ use crate::components::{
 use crate::responsive::ResponsiveLayout;
 use crate::theme::Metrics;
 
-use oxidezap_core::{CallState, Chat};
+use rwhatsapp_core::{CallState, Chat};
 
 pub fn render_connected_view(
     app: &mut WhatsAppApp,
@@ -47,7 +47,7 @@ pub fn render_connected_view(
     };
     let plugin_actions = plugin_ui::slot(
         app.plugins(cx),
-        oxidezap_core::PluginSlot::ChatHeader,
+        rwhatsapp_core::PluginSlot::ChatHeader,
         app,
         &plugin_ctx,
         cx,
@@ -153,7 +153,7 @@ pub fn render_connected_view(
             cx.theme().muted_foreground
         };
         let mic_colour = cx.theme().primary;
-        let is_recording = summary.kind == oxidezap_core::ComposingKind::Audio;
+        let is_recording = summary.kind == rwhatsapp_core::ComposingKind::Audio;
         typing_indicator.update(cx, |view, _| {
             view.sync(dot_colour, mic_colour, is_recording);
         });
@@ -262,7 +262,7 @@ pub fn render_connected_view(
         let video_progress = message
             .media
             .as_ref()
-            .filter(|media| media.media_type == oxidezap_core::MediaType::Video)
+            .filter(|media| media.media_type == rwhatsapp_core::MediaType::Video)
             .map(|_| app.video_progress(&message.id));
         Some(StatusViewProps {
             playback_revision: app.status_pane().playback_revision(),
@@ -640,7 +640,7 @@ fn render_selection_bar(
         .child(div().flex_1().child(crate::tr!(
             selected_count,
             count,
-            oxidezap_ipc::MAX_FORWARD_MESSAGES
+            rwhatsapp_ipc::MAX_FORWARD_MESSAGES
         )))
         .child(
             Button::new("selection-forward")
@@ -751,11 +751,11 @@ struct ChatAreaProps<'a> {
     message_cache: Option<MessageListCache>,
     typing_indicator: Entity<crate::components::TypingIndicatorView>,
     banner: Option<(String, String)>,
-    typing: Option<&'a oxidezap_core::TypingSummary>,
-    availability: Option<&'a oxidezap_core::Availability>,
+    typing: Option<&'a rwhatsapp_core::TypingSummary>,
+    availability: Option<&'a rwhatsapp_core::Availability>,
     /// Who is in the open conversation, when it is a group the daemon has
     /// answered for.
-    members: Option<&'a oxidezap_core::GroupRoster>,
+    members: Option<&'a rwhatsapp_core::GroupRoster>,
     search_bar: Option<gpui::AnyElement>,
     input_area: Option<Entity<InputAreaView>>,
     /// Whether anything can be sent from here at all.

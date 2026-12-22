@@ -5,7 +5,7 @@
 //! and a second process handed the link over instead of opening beside it.
 //! Either way the choice is the same one — the chat this window has, an empty
 //! one it may open, or a notice that the number is not on WhatsApp — and it is
-//! [`open_chat_choice`](oxidezap_core::open_chat_choice)'s to make, because
+//! [`open_chat_choice`](rwhatsapp_core::open_chat_choice)'s to make, because
 //! that half needs no window in it.
 //!
 //! Held until the chat list has hydrated. A fresh window's rows arrive with
@@ -16,7 +16,7 @@
 //! whole question — but a missing one waits for the load before the lookup
 //! that decides between a new conversation and a notice.
 
-use oxidezap_core::{CheckedNumber, OpenChatChoice, SendIntent, open_chat_choice};
+use rwhatsapp_core::{CheckedNumber, OpenChatChoice, SendIntent, open_chat_choice};
 
 use super::ChatOpen;
 use super::WhatsAppApp;
@@ -235,7 +235,7 @@ mod tests {
     use std::sync::Arc;
 
     use gpui::AppContext as _;
-    use oxidezap_core::{Chat, CheckedNumber, SendIntent};
+    use rwhatsapp_core::{Chat, CheckedNumber, SendIntent};
 
     use super::PendingOpenChat;
     use crate::app::WhatsAppApp;
@@ -250,7 +250,7 @@ mod tests {
         let window = cx.open_window(gpui::size(gpui::px(1000.), gpui::px(800.)), |window, cx| {
             let app = cx.new(|cx| {
                 let mut app = WhatsAppApp::new(cx);
-                app.app_state = oxidezap_core::AppState::Connected;
+                app.app_state = rwhatsapp_core::AppState::Connected;
                 app
             });
             app_entity = Some(app.clone());
@@ -266,7 +266,7 @@ mod tests {
         gpui::Entity<WhatsAppApp>,
     ) {
         cx.update(|cx| {
-            cx.set_app_identity("org.oxidezap.test", "OxideZap Test");
+            cx.set_app_identity("org.rwhatsapp.test", "RWhatsapp Test");
             gpui_component::init(cx);
             crate::theme::init(cx);
             crate::app::init_app_bindings(cx);

@@ -38,7 +38,7 @@
 use std::cell::OnceCell;
 
 use log::info;
-use oxidezap_core::AccountId;
+use rwhatsapp_core::AccountId;
 use sqlite_wasm_rs::WasmOsCallback;
 use sqlite_wasm_vfs::relaxed_idb::{RelaxedIdbCfg, RelaxedIdbUtil, install};
 use sqlite_wasm_vfs::sahpool::{OpfsSAHPoolCfg, OpfsSAHPoolUtil, install as install_sahpool};

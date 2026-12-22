@@ -6,13 +6,13 @@
 #   LABEL             the version as it appears in file names: what the release workflows call
 #                     the version (`nightly`, or a tag such as `v0.2.0`), else VERSION
 #   VERSION           the package version: [workspace.package] version from Cargo.toml, or
-#                     OXIDEZAP_VERSION without its leading `v`. A name that is not a version
+#                     RWHATSAPP_VERSION without its leading `v`. A name that is not a version
 #                     (`nightly`, `pr-12`) becomes <Cargo version>-<name>.<UTC timestamp>, so
 #                     successive nightlies upgrade each other and sort below the release they
 #                     lead up to.
 #   CHANNEL           the release an AppImage looks for its updates in: `nightly` or `latest`
 #   DIST              output directory for the packages (default: $ROOT/dist/release)
-#   BUILD_DATE        UTC build date, YYYY-MM-DD (override: OXIDEZAP_BUILD_DATE)
+#   BUILD_DATE        UTC build date, YYYY-MM-DD (override: RWHATSAPP_BUILD_DATE)
 #   CARGO_TARGET_DIR  cargo's target dir (default: $ROOT/target)
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -27,22 +27,22 @@ workspace_version() {
 }
 
 # The same check build.yml applies before a version becomes a file name.
-case "${OXIDEZAP_VERSION:-}" in
+case "${RWHATSAPP_VERSION:-}" in
   *[!A-Za-z0-9._-]* | -* | .*)
-    echo "error: OXIDEZAP_VERSION is not a plain name: $OXIDEZAP_VERSION" >&2
+    echo "error: RWHATSAPP_VERSION is not a plain name: $RWHATSAPP_VERSION" >&2
     exit 1
     ;;
 esac
-export BUILD_DATE="${OXIDEZAP_BUILD_DATE:-$(date -u +%Y-%m-%d)}"
+export BUILD_DATE="${RWHATSAPP_BUILD_DATE:-$(date -u +%Y-%m-%d)}"
 CHANNEL=latest
-case "${OXIDEZAP_VERSION:-}" in
+case "${RWHATSAPP_VERSION:-}" in
   "") VERSION="$(workspace_version)"; LABEL="$VERSION" ;;
-  v[0-9]* | [0-9]*) LABEL="$OXIDEZAP_VERSION"; VERSION="${OXIDEZAP_VERSION#v}" ;;
+  v[0-9]* | [0-9]*) LABEL="$RWHATSAPP_VERSION"; VERSION="${RWHATSAPP_VERSION#v}" ;;
   *)
     # `nightly`, or `pr-<number>` from release-check.yml: not a version, so a pre-release of
     # the Cargo.toml one. Dots and dashes are what semver allows in a pre-release.
-    LABEL="$OXIDEZAP_VERSION"
-    VERSION="$(workspace_version)-$(printf '%s' "$OXIDEZAP_VERSION" | tr -c 'A-Za-z0-9.\n' '.').$(date -u +%Y%m%d%H%M)"
+    LABEL="$RWHATSAPP_VERSION"
+    VERSION="$(workspace_version)-$(printf '%s' "$RWHATSAPP_VERSION" | tr -c 'A-Za-z0-9.\n' '.').$(date -u +%Y%m%d%H%M)"
     if [[ "$LABEL" = nightly ]]; then CHANNEL=nightly; fi
     ;;
 esac

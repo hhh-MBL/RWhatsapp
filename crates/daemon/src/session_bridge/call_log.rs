@@ -10,8 +10,8 @@ use std::collections::{HashMap, VecDeque};
 
 use wacore_binary::jid::{Jid, JidExt as _};
 
-use oxidezap_core::UiEvent;
-use oxidezap_wire::dto::CallEventDto;
+use rwhatsapp_core::UiEvent;
+use rwhatsapp_wire::dto::CallEventDto;
 
 use crate::state::StateHub;
 
@@ -189,7 +189,7 @@ fn now_ms() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use oxidezap_core::IncomingCall;
+    use rwhatsapp_core::IncomingCall;
 
     fn incoming(id: &str) -> UiEvent {
         UiEvent::IncomingCall(IncomingCall {
@@ -198,7 +198,7 @@ mod tests {
             caller_jid: "559900000001@s.whatsapp.net".to_string(),
             is_video: false,
             is_offline: false,
-            received_at: oxidezap_core::time::now_utc(),
+            received_at: rwhatsapp_core::time::now_utc(),
         })
     }
 

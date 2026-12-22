@@ -4,7 +4,7 @@ use gpui::prelude::FluentBuilder as _;
 use gpui::{App, Entity, IntoElement, ParentElement, SharedString, Styled, div};
 use gpui_component::ActiveTheme as _;
 use gpui_component::button::{Button, ButtonVariants as _};
-use oxidezap_core::{QuotedMessage, plain_message_text};
+use rwhatsapp_core::{QuotedMessage, plain_message_text};
 
 use crate::app::WhatsAppApp;
 use crate::components::parts;
@@ -23,7 +23,7 @@ pub fn render_quote(
     cx: &App,
 ) -> impl IntoElement + use<> {
     let target = quoted.message_id.clone();
-    let is_status = quoted.remote_jid.as_deref() == Some(oxidezap_core::STATUS_BROADCAST_JID);
+    let is_status = quoted.remote_jid.as_deref() == Some(rwhatsapp_core::STATUS_BROADCAST_JID);
     let hue = if cx.product().palette.is_dark() && sender_is_self {
         gpui::rgb(0x53a6fd).into()
     } else if cx.product().palette.is_dark() && !sender_is_self {

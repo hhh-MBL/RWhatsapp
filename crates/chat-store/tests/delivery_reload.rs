@@ -135,7 +135,7 @@ async fn newer_history_delivery_resolves_pn_lid_without_crossing_accounts() {
 #[tokio::test]
 async fn recipient_delivery_survives_database_reopen_and_stale_ack() {
     let path = std::env::temp_dir().join(format!(
-        "oxidezap-synthetic-delivery-{}.db",
+        "rwhatsapp-synthetic-delivery-{}.db",
         std::process::id()
     ));
     assert!(

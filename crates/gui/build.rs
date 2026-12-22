@@ -3,7 +3,7 @@
 //! icons.
 //!
 //! The revision is what a bug report is worth reading with. A nightly moves
-//! every push and the version string does not move with it, so "oxidezap
+//! every push and the version string does not move with it, so "rwhatsapp
 //! 0.1.0" names a hundred different builds; the short hash beside it names
 //! one, and the window makes it a link to that commit.
 //!
@@ -28,9 +28,63 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         println!("cargo:rerun-if-changed=whatsapp.rc");
         println!("cargo:rerun-if-changed=assets/whatsapp.ico");
-        embed_resource::compile_for("whatsapp.rc", ["RWhatsapp"], embed_resource::NONE)
+        let version = std::env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "0.0.0".to_string());
+        let mut parts = version
+            .split(['.', '-', '+'])
+            .filter_map(|p| p.parse::<u16>().ok());
+        let major = parts.next().unwrap_or(0);
+        let minor = parts.next().unwrap_or(0);
+        let patch = parts.next().unwrap_or(0);
+        let build = parts.next().unwrap_or(0);
+        let out_dir = PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
+        let manifest_dir =
+            PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets manifest dir"));
+        let icon_path = manifest_dir
+            .join("assets/whatsapp.ico")
+            .canonicalize()
+            .expect("locate assets/whatsapp.ico");
+        let icon_str = icon_path
+            .to_string_lossy()
+            .trim_start_matches(r"\\?\")
+            .replace('\\', "/");
+        let rc_path = out_dir.join("RWhatsapp.rc");
+        let rc = format!(
+            r#"1 ICON "{icon_str}"
+
+1 VERSIONINFO
+FILEVERSION {major},{minor},{patch},{build}
+PRODUCTVERSION {major},{minor},{patch},{build}
+FILEFLAGSMASK 0x3fL
+FILEFLAGS 0x0L
+FILEOS 0x40004L
+FILETYPE 0x1L
+FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "RWhatsapp\0"
+            VALUE "FileDescription", "RWhatsapp Desktop\0"
+            VALUE "FileVersion", "{version}\0"
+            VALUE "InternalName", "RWhatsapp\0"
+            VALUE "LegalCopyright", "Copyright (c) RWhatsapp\0"
+            VALUE "OriginalFilename", "RWhatsapp.exe\0"
+            VALUE "ProductName", "RWhatsapp Desktop\0"
+            VALUE "ProductVersion", "{version}\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
+"#
+        );
+        std::fs::write(&rc_path, rc).expect("write RWhatsapp.rc");
+        embed_resource::compile_for(&rc_path, ["RWhatsapp"], embed_resource::NONE)
             .manifest_required()
-            .expect("compile the Windows app icon");
+            .expect("compile the Windows app icon and version info");
     }
 
     let is_wasm = std::env::var("CARGO_CFG_TARGET_FAMILY")
@@ -82,7 +136,7 @@ fn main() {
 /// window saying `unknown` there would be a worse line than no line at all —
 /// `render_versions` draws nothing when this is unset.
 ///
-///   1. `OXIDEZAP_REV`, which is how a release build says it. CI has the
+///   1. `RWHATSAPP_REV`, which is how a release build says it. CI has the
 ///      revision in the environment and often builds from an export rather
 ///      than a repository, so asking git there would answer nothing.
 ///   2. `git rev-parse`, which is every ordinary build from a checkout.
@@ -92,9 +146,9 @@ fn main() {
 /// release title carries — and long enough that GitHub resolves it, which is
 /// what makes the link work.
 fn revision() {
-    println!("cargo:rerun-if-env-changed=OXIDEZAP_REV");
+    println!("cargo:rerun-if-env-changed=RWHATSAPP_REV");
 
-    let from_env = std::env::var("OXIDEZAP_REV")
+    let from_env = std::env::var("RWHATSAPP_REV")
         .ok()
         .filter(|rev| !rev.trim().is_empty());
     let Some(rev) = from_env.or_else(git_revision) else {
@@ -107,7 +161,7 @@ fn revision() {
         .take(7)
         .collect();
     if !short.is_empty() {
-        println!("cargo:rustc-env=OXIDEZAP_REV={short}");
+        println!("cargo:rustc-env=RWHATSAPP_REV={short}");
     }
 }
 

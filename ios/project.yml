@@ -1,0 +1,33 @@
+name: ViewOnceCompanion
+options:
+  bundleIdPrefix: com.rwhatsapp
+  deploymentTarget:
+    iOS: "16.0"
+  xcodeVersion: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.10"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_BITCODE: NO
+targets:
+  ViewOnceCompanion:
+    type: application
+    platform: iOS
+    sources:
+      - path: ViewOnceCompanion
+      - path: Generated
+        optional: true
+    info:
+      path: ViewOnceCompanion/Info.plist
+    dependencies:
+      - framework: Frameworks/RWhatsappAndroidFFI.xcframework
+        embed: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.rwhatsapp.viewonce.ios
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_OBJC_BRIDGING_HEADER: ""
+        SWIFT_INCLUDE_PATHS: "$(inherited) $(SRCROOT)/.headers"
+        OTHER_LDFLAGS: "$(inherited) -lc++ -lz -lsqlite3 -framework Security -framework SystemConfiguration -framework AVFoundation -framework Photos"
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"

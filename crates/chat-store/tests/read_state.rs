@@ -183,7 +183,7 @@ async fn forever_mute_is_not_reported_as_unmuted() {
 
     let chats = chat_store.chats(false, 10).await.unwrap();
     let muted_until = chats[0].muted_until.expect("forever mute must be Some");
-    assert!(muted_until > oxidezap_core::time::now_utc());
+    assert!(muted_until > rwhatsapp_core::time::now_utc());
     assert_eq!(muted_until, chrono::DateTime::<Utc>::MAX_UTC);
 }
 

@@ -52,11 +52,11 @@ mod imp {
     static LEFT_FOR_TRAY: AtomicBool = AtomicBool::new(false);
 
     pub(super) fn keep_running() -> bool {
-        oxidezap_ipc::background::keep_running()
+        rwhatsapp_ipc::background::keep_running()
     }
 
     pub(super) fn set_keep_running(keep: bool) -> Result<(), String> {
-        oxidezap_ipc::background::set_keep_running(keep)
+        rwhatsapp_ipc::background::set_keep_running(keep)
     }
 
     pub(super) fn left_for_tray() {

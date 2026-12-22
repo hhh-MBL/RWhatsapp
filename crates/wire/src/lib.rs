@@ -1,7 +1,7 @@
-//! Lightweight, decoupled wire protocol DTOs for OxideZap IPC and CLI.
+//! Lightweight, decoupled wire protocol DTOs for RWhatsapp IPC and CLI.
 //!
 //! Deliberately free from heavy dependencies like `wacore`, `whatsapp-rust`,
-//! SQLite, GPUI, or media codecs, allowing thin client binaries (`oxidezap-cli`)
+//! SQLite, GPUI, or media codecs, allowing thin client binaries (`rwhatsapp-cli`)
 //! to stay minimal in size (< 2 MiB) and fast to compile.
 
 pub mod accounts;

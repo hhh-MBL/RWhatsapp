@@ -49,7 +49,7 @@ impl WhatsAppApp {
 
     /// Whether a message may be forwarded: it exists, is not deleted, and has
     /// something in it.
-    pub fn can_forward(message: &oxidezap_core::ChatMessage) -> bool {
+    pub fn can_forward(message: &rwhatsapp_core::ChatMessage) -> bool {
         !message.revoked
             && message.system.is_none()
             && (message.media.is_some() || !message.content.is_empty())
@@ -72,9 +72,9 @@ impl WhatsAppApp {
         let Some(current) = self.forward_selection.as_ref() else {
             return;
         };
-        if !current.contains(id) && current.len() >= oxidezap_ipc::MAX_FORWARD_MESSAGES {
+        if !current.contains(id) && current.len() >= rwhatsapp_ipc::MAX_FORWARD_MESSAGES {
             self.notify_user(
-                crate::tr!(forward_limit_reached, oxidezap_ipc::MAX_FORWARD_MESSAGES),
+                crate::tr!(forward_limit_reached, rwhatsapp_ipc::MAX_FORWARD_MESSAGES),
                 Tone::Problem,
                 cx,
             );
@@ -293,10 +293,10 @@ mod tests {
     use std::sync::Arc;
 
     use gpui::AppContext as _;
-    use oxidezap_core::fixtures;
+    use rwhatsapp_core::fixtures;
     use std::collections::BTreeSet;
 
-    use oxidezap_ipc::ProtocolError;
+    use rwhatsapp_ipc::ProtocolError;
 
     use super::remove_sent_prefix;
     use crate::app::{AppState, Chat, WhatsAppApp};
@@ -341,7 +341,7 @@ mod tests {
         cx: &mut gpui::TestAppContext,
     ) {
         cx.update(|cx| {
-            cx.set_app_identity("org.oxidezap.test", "OxideZap Test");
+            cx.set_app_identity("org.rwhatsapp.test", "RWhatsapp Test");
             gpui_component::init(cx);
             crate::theme::init(cx);
             super::super::init_app_bindings(cx);

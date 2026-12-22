@@ -1,9 +1,9 @@
 //! Device work is independent of network calls and never blocks the bridge.
 use super::{Outbox, StateHub};
-use oxidezap_core::{
+use rwhatsapp_core::{
     CallDeviceInventory, CallDevicePreferences, CallDeviceSettings, CameraMode, CameraPreviewId,
 };
-use oxidezap_ipc::{
+use rwhatsapp_ipc::{
     CallDeviceAction as Action, CallDeviceReply as Reply, CameraPreviewFrame, DaemonMessage,
     RequestId,
 };
@@ -189,14 +189,14 @@ impl Drop for Preview {
     }
 }
 
-fn quality(p: &CallDevicePreferences) -> oxidezap_video::VideoQuality {
-    quality_with_environment(p, oxidezap_video::VideoQuality::from_environment())
+fn quality(p: &CallDevicePreferences) -> rwhatsapp_video::VideoQuality {
+    quality_with_environment(p, rwhatsapp_video::VideoQuality::from_environment())
 }
 fn quality_with_environment(
     p: &CallDevicePreferences,
-    environment: oxidezap_video::VideoQuality,
-) -> oxidezap_video::VideoQuality {
-    oxidezap_video::VideoQuality {
+    environment: rwhatsapp_video::VideoQuality,
+) -> rwhatsapp_video::VideoQuality {
+    rwhatsapp_video::VideoQuality {
         width: p.camera_mode.width,
         height: p.camera_mode.height,
         fps: p.camera_mode.fps,
@@ -208,18 +208,18 @@ fn camera_device(camera: Option<String>, saved: bool) -> Option<String> {
 }
 
 fn apply(p: CallDevicePreferences, saved: bool) -> Result<(), String> {
-    oxidezap_session::set_camera_preferences(camera_device(p.camera.clone(), saved), quality(&p))?;
+    rwhatsapp_session::set_camera_preferences(camera_device(p.camera.clone(), saved), quality(&p))?;
     if saved {
-        oxidezap_audio::devices::set_call_preferences(p);
+        rwhatsapp_audio::devices::set_call_preferences(p);
     } else {
-        oxidezap_audio::devices::set_call_preferences_from_defaults(p);
+        rwhatsapp_audio::devices::set_call_preferences_from_defaults(p);
     }
     Ok(())
 }
 
 fn initial_preferences(
     saved: Option<CallDevicePreferences>,
-    environment: oxidezap_video::VideoQuality,
+    environment: rwhatsapp_video::VideoQuality,
 ) -> CallDevicePreferences {
     saved.unwrap_or_else(|| CallDevicePreferences {
         camera_mode: CameraMode {
@@ -232,12 +232,12 @@ fn initial_preferences(
 }
 
 pub(super) async fn load_preferences() {
-    let outcome = oxidezap_session::unblock(|| {
+    let outcome = rwhatsapp_session::unblock(|| {
         let _write = PREFERENCE_WRITE.lock().unwrap_or_else(|e| e.into_inner());
         let outcome = read_preferences().and_then(|saved| {
             let explicit = saved.is_some();
             apply(
-                initial_preferences(saved, oxidezap_video::VideoQuality::from_environment()),
+                initial_preferences(saved, rwhatsapp_video::VideoQuality::from_environment()),
                 explicit,
             )
         });
@@ -283,7 +283,7 @@ async fn inventory() -> CallDeviceSettings {
         revision: REVISION.fetch_add(1, Ordering::Relaxed) + 1,
         ..Default::default()
     };
-    match oxidezap_session::unblock(oxidezap_audio::devices::enumerate_audio_devices).await {
+    match rwhatsapp_session::unblock(rwhatsapp_audio::devices::enumerate_audio_devices).await {
         Ok(Ok((microphones, speakers))) => {
             inventory.microphones = microphones;
             inventory.speakers = speakers;
@@ -293,11 +293,11 @@ async fn inventory() -> CallDeviceSettings {
             .failures
             .push(format!("Audio inventory task: {e}")),
     }
-    match oxidezap_video::enumerate_cameras().await {
+    match rwhatsapp_video::enumerate_cameras().await {
         Ok(cameras) => {
             inventory.cameras = cameras
                 .into_iter()
-                .map(|d| oxidezap_core::CallDevice {
+                .map(|d| rwhatsapp_core::CallDevice {
                     id: d.id,
                     label: d.label,
                     is_default: d.is_default,
@@ -317,7 +317,7 @@ async fn inventory() -> CallDeviceSettings {
     }
     CallDeviceSettings {
         inventory,
-        preferences: oxidezap_audio::devices::call_preferences(),
+        preferences: rwhatsapp_audio::devices::call_preferences(),
     }
 }
 
@@ -360,7 +360,7 @@ impl Devices {
                     if let Ok(frame) =
                         serde_json::to_string(&DaemonMessage::CallDevices { id, result })
                     {
-                        oxidezap_session::spawn(async move {
+                        rwhatsapp_session::spawn(async move {
                             let _ = owner.send(frame).await;
                         });
                     }
@@ -370,7 +370,7 @@ impl Devices {
         } else {
             None
         };
-        oxidezap_session::spawn(async move {
+        rwhatsapp_session::spawn(async move {
             let _permit = permit;
             let result = handle_for_runtime(state, action, &owner, runtime)
                 .await
@@ -397,7 +397,7 @@ async fn handle_for_runtime(
         Action::Preferences => {
             ensure_preferences_readable().await?;
             Ok(Reply::Preferences {
-                preferences: oxidezap_audio::devices::call_preferences(),
+                preferences: rwhatsapp_audio::devices::call_preferences(),
             })
         }
         Action::Inventory => {
@@ -408,7 +408,7 @@ async fn handle_for_runtime(
         }
         Action::Save { preferences } => {
             quality(&preferences).checked().map_err(|e| e.to_string())?;
-            oxidezap_session::unblock(move || {
+            rwhatsapp_session::unblock(move || {
                 let _guard = PREFERENCE_WRITE.lock().unwrap_or_else(|e| e.into_inner());
                 persist(&preferences)?;
                 apply(preferences, true)?;
@@ -418,22 +418,22 @@ async fn handle_for_runtime(
             .await
             .map_err(|e| e.to_string())??;
             Ok(Reply::Preferences {
-                preferences: oxidezap_audio::devices::call_preferences(),
+                preferences: rwhatsapp_audio::devices::call_preferences(),
             })
         }
         Action::TestSpeaker | Action::TestRingtone => {
-            let p = oxidezap_audio::devices::call_preferences();
+            let p = rwhatsapp_audio::devices::call_preferences();
             let (output, tone) = if matches!(action, Action::TestSpeaker) {
-                (p.speaker, oxidezap_core::Ringtone::Gentle)
+                (p.speaker, rwhatsapp_core::Ringtone::Gentle)
             } else {
                 (p.ringtone_output, p.ringtone)
             };
             let playback =
-                oxidezap_session::unblock(move || oxidezap_audio::start_ringtone(output, tone))
+                rwhatsapp_session::unblock(move || rwhatsapp_audio::start_ringtone(output, tone))
                     .await
                     .map_err(|e| e.to_string())?
                     .map_err(|e| e.to_string())?;
-            oxidezap_session::sleep(std::time::Duration::from_millis(1200)).await;
+            rwhatsapp_session::sleep(std::time::Duration::from_millis(1200)).await;
             drop(playback);
             Ok(Reply::Tested {
                 detail: "Output test finished".into(),
@@ -455,7 +455,7 @@ async fn handle_for_runtime(
                 if finished {
                     return Ok(Reply::Stopped { preview_id });
                 }
-                oxidezap_session::sleep(std::time::Duration::from_millis(100)).await;
+                rwhatsapp_session::sleep(std::time::Duration::from_millis(100)).await;
             }
             Err("Camera is still stopping. Wait before starting another preview or call.".into())
         }
@@ -482,7 +482,7 @@ async fn handle_for_runtime(
                 .reserve_preview(owner, preview_id, runtime)?;
             let state_pump = state.clone();
             let owner = owner.clone();
-            oxidezap_session::spawn(async move {
+            rwhatsapp_session::spawn(async move {
                 preview(state_pump, preview_id, owner, cancel).await;
             });
             Ok(Reply::Preview {
@@ -511,8 +511,8 @@ async fn preview(
         }
         return;
     }
-    let (p, saved) = oxidezap_audio::devices::call_preferences_with_origin();
-    let opened = oxidezap_session::CameraPreview::open(
+    let (p, saved) = rwhatsapp_audio::devices::call_preferences_with_origin();
+    let opened = rwhatsapp_session::CameraPreview::open(
         id,
         quality(&p),
         camera_device(p.camera.clone(), saved),
@@ -549,7 +549,7 @@ async fn preview(
                 }
             }
             while !cancel.load(Ordering::Acquire) && !owner.is_closed() {
-                let received = oxidezap_session::with_timeout(
+                let received = rwhatsapp_session::with_timeout(
                     frames.recv(),
                     std::time::Duration::from_millis(100),
                 )
@@ -622,7 +622,7 @@ mod tests {
     }
     #[test]
     fn missing_preferences_preserve_environment_mode_and_bitrate() {
-        let environment = oxidezap_video::VideoQuality {
+        let environment = rwhatsapp_video::VideoQuality {
             width: 800,
             height: 600,
             fps: 15,
@@ -735,7 +735,7 @@ mod tests {
                 .is_err()
         );
         hub_b.calls(|calls| {
-            calls.set_outgoing(oxidezap_core::OutgoingCall::new(
+            calls.set_outgoing(rwhatsapp_core::OutgoingCall::new(
                 "fixture-call",
                 "fixture-jid".into(),
                 "Fixture".into(),

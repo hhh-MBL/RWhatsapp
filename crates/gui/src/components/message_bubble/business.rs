@@ -10,7 +10,7 @@ use gpui::{
 use gpui_component::ActiveTheme as _;
 use gpui_component::Disableable as _;
 use gpui_component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
-use oxidezap_core::BusinessContent;
+use rwhatsapp_core::BusinessContent;
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -156,7 +156,7 @@ pub(super) fn render_choices(
                 .unwrap_or_else(|| format!("business-choice-{ix}").into());
             let selector = id.clone();
             let url = button.web_url();
-            let reply = button.action == oxidezap_core::BusinessAction::Reply;
+            let reply = button.action == rwhatsapp_core::BusinessAction::Reply;
             let (entity, jid, message_id, label) = (
                 entity.clone(),
                 jid.clone(),

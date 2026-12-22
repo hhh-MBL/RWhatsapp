@@ -282,7 +282,7 @@ async fn watching_nothing_is_a_no_op() {
 /// Same author and stanza ID can appear in a group, a DM and the broadcast.
 #[tokio::test]
 async fn tagged_statuses_keep_their_origin_and_watched_row() {
-    use oxidezap_core::StatusPostKey;
+    use rwhatsapp_core::StatusPostKey;
     use wacore_binary::builder::NodeBuilder;
 
     const WIRE_ID: &str = "same/id";
@@ -417,7 +417,7 @@ async fn group_participants_sharing_a_status_id_have_independent_watched_marks()
     let mut seen = std::collections::HashSet::new();
     while let Some(row) = store.messages(&broadcast, before, 1).await.unwrap().pop() {
         before = Some((&row).into());
-        let key = oxidezap_core::StatusPostKey::from_feed_id(&row.id).unwrap();
+        let key = rwhatsapp_core::StatusPostKey::from_feed_id(&row.id).unwrap();
         assert!(seen.insert((key.sender.clone(), key.from_me)));
         if key.sender == PEER {
             store.mark_status_watched(&broadcast, vec![row.id]).unwrap();
@@ -427,7 +427,7 @@ async fn group_participants_sharing_a_status_id_have_independent_watched_marks()
     store.flush().await.unwrap();
     let rows = store.messages(&broadcast, None, 10).await.unwrap();
     for row in rows {
-        let key = oxidezap_core::StatusPostKey::from_feed_id(&row.id).unwrap();
+        let key = rwhatsapp_core::StatusPostKey::from_feed_id(&row.id).unwrap();
         assert_eq!(
             row.status == MessageStatus::Read,
             key.sender == PEER && !key.from_me
@@ -465,7 +465,7 @@ async fn status_revoke_uses_the_original_feed_key_across_proven_aliases() {
         .unwrap();
     store.flush().await.unwrap();
     add_lid_mapping(&db).await;
-    let alias_id = oxidezap_core::StatusPostKey {
+    let alias_id = rwhatsapp_core::StatusPostKey {
         origin: GROUP.into(),
         sender: PEER_LID.into(),
         id: "same".into(),
@@ -527,7 +527,7 @@ async fn status_revoke_uses_the_original_feed_key_across_proven_aliases() {
     let rows = store.messages(&status, None, 10).await.unwrap();
     assert_eq!(rows.len(), 3);
     for row in rows {
-        let key = oxidezap_core::StatusPostKey::from_feed_id(&row.id).unwrap();
+        let key = rwhatsapp_core::StatusPostKey::from_feed_id(&row.id).unwrap();
         assert_eq!(row.revoked, key.origin == GROUP);
         if row.revoked {
             assert!(row.message.is_none());

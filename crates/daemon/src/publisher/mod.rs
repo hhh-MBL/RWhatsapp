@@ -24,8 +24,8 @@ mod platform;
 
 pub(crate) use platform::{Handle, start};
 
-use oxidezap_core::UiEvent;
-use oxidezap_ipc::DaemonMessage;
+use rwhatsapp_core::UiEvent;
+use rwhatsapp_ipc::DaemonMessage;
 
 use crate::state::StateHub;
 

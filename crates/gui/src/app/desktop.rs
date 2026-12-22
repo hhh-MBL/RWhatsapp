@@ -6,7 +6,7 @@ use gpui_component::{
     button::{Button, ButtonVariants as _},
     input::{Input, InputEvent, InputState},
 };
-use oxidezap_ipc::wire::{request::ClientRequest as Req, response::DaemonResponse as Res};
+use rwhatsapp_ipc::wire::{request::ClientRequest as Req, response::DaemonResponse as Res};
 use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -97,7 +97,7 @@ pub(super) fn execute(
     mut request: Req,
     data: Option<Vec<u8>>,
 ) -> Result<Res, String> {
-    use oxidezap_ipc::{IpcClient, wire::envelope::CURRENT_PROTOCOL_VERSION};
+    use rwhatsapp_ipc::{IpcClient, wire::envelope::CURRENT_PROTOCOL_VERSION};
     let mut staged = None;
     if let Req::SendSticker { file_path, .. } = &mut request {
         use std::io::Write;
@@ -115,7 +115,7 @@ pub(super) fn execute(
     let read_only = matches!(request, Req::ListCalls { .. } | Req::ListContacts { .. });
     let hello = Req::Hello {
         protocol: CURRENT_PROTOCOL_VERSION,
-        client_name: "oxidezap-gui".into(),
+        client_name: "rwhatsapp-gui".into(),
         local_account: Some(account),
         account_selection: true,
         read_only,
@@ -826,7 +826,7 @@ impl WhatsAppApp {
                         .on_click(move |_, _, cx| {
                             app.update(cx, |app, cx| {
                                 app.dismiss_sheet(cx);
-                                app.queue_open_chat(oxidezap_core::SendIntent {
+                                app.queue_open_chat(rwhatsapp_core::SendIntent {
                                     phone: phone.clone(),
                                     text: None,
                                 });
@@ -1212,7 +1212,7 @@ mod tests {
 pub(super) struct CallPage {
     pub open: bool,
     search: Option<Entity<InputState>>,
-    history: Vec<oxidezap_ipc::wire::dto::CallEventDto>,
+    history: Vec<rwhatsapp_ipc::wire::dto::CallEventDto>,
     loading: bool,
     synced_once: bool,
     error: Option<String>,
@@ -1314,17 +1314,17 @@ impl WhatsAppApp {
             let is_outgoing = call.caller_jid != call.chat_jid;
             let outcome = match call.outcome.as_str() {
                 "connected" => {
-                    oxidezap_core::CallOutcome::Completed(call.duration_seconds.unwrap_or(0))
+                    rwhatsapp_core::CallOutcome::Completed(call.duration_seconds.unwrap_or(0))
                 }
-                "declined" => oxidezap_core::CallOutcome::Declined,
-                _ => oxidezap_core::CallOutcome::Missed,
+                "declined" => rwhatsapp_core::CallOutcome::Declined,
+                _ => rwhatsapp_core::CallOutcome::Missed,
             };
-            let record = oxidezap_core::CallRecord {
+            let record = rwhatsapp_core::CallRecord {
                 is_video: call.is_video,
                 is_outgoing,
                 outcome,
             };
-            let mut message = oxidezap_core::ChatMessage::new_incoming(
+            let mut message = rwhatsapp_core::ChatMessage::new_incoming(
                 format!("call-{}", call.id),
                 call.chat_jid.clone(),
                 String::new(),
@@ -1332,7 +1332,7 @@ impl WhatsAppApp {
             message.timestamp = timestamp;
             message.is_from_me = is_outgoing;
             message.is_read = true;
-            message.system = Some(oxidezap_core::SystemNotice::Call(record));
+            message.system = Some(rwhatsapp_core::SystemNotice::Call(record));
             self.add_message_to_chat(&call.chat_jid, message, cx);
         }
     }
@@ -1723,9 +1723,9 @@ impl WhatsAppApp {
                     .as_ref()?;
                 if !matches!(
                     media.media_type,
-                    oxidezap_core::MediaType::Image
-                        | oxidezap_core::MediaType::Video
-                        | oxidezap_core::MediaType::Sticker
+                    rwhatsapp_core::MediaType::Image
+                        | rwhatsapp_core::MediaType::Video
+                        | rwhatsapp_core::MediaType::Sticker
                 ) {
                     return None;
                 }
